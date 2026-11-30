@@ -191,6 +191,16 @@
     max_follow: 30
   notes: Wix detail pages are ~1.5 MB each; cached for 5 days.
 
+- id: jazz-urbane-cafe
+  adapter: jsonld
+  url: https://www.jazzurbanecafe.com/events
+  credit: {name: "Jazz Urbane Café’s events", url: https://www.jazzurbanecafe.com/events}
+  venue: jazz-urbane-cafe
+  options:
+    follow: a[href*="/event-details/"]
+    max_follow: 30
+  notes: Wix Events; JSON-LD on the detail pages. No terms of use on the site (checked 2026-11-30).
+
 - id: ica-boston
   adapter: jsonld
   url: https://www.icaboston.org/calendar/?event_type%5B%5D=music
