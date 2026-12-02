@@ -1,12 +1,12 @@
 """Decide whether an event is jazz, jazz-adjacent, or neither, and tag it.
 
 In order: the event's own `relevance` (an editor's ruling on a submitted gig); the source's
-exclude pattern and listings that aren't music (closures, trivia); the source's `relevance`;
-its include pattern; keyword rules on the title and the source's categories; then the venue's
-default (everything at a dedicated jazz room is jazz). Descriptions count only at rooms with
-regular jazz, or for sources with `trust_text` (e.g. presenters whose blurbs are about the
-act), since bios elsewhere mention jazz in passing. At regular-jazz rooms a trio, quartet, etc.
-or a jam is jazz too.
+exclude pattern and closure notices; the source's `relevance`; its include pattern; listings
+that aren't concerts (trivia, open mics); keyword rules on the title and the source's
+categories; then the venue's default (everything at a dedicated jazz room is jazz).
+Descriptions count only at rooms with regular jazz, or for sources with `trust_text` (e.g.
+presenters whose blurbs are about the act), since bios elsewhere mention jazz in passing. At
+regular-jazz rooms a trio, quartet, etc. or a jam is jazz too.
 
 A ruling is *certain* when it rests on something decisive: the event's or source's word, an
 exclude pattern or a missed include pattern, an explicit jazz genre in the title or tags, or a
@@ -42,14 +42,23 @@ COMBO = re.compile(
     r"nonet|combo)\b",
     re.IGNORECASE,
 )
+CLOSURE = re.compile(
+    r"^\W*closed\W*$|^closed\s*[:!(-]|\b(day|eve|holiday|tonight|today)\s+closed\W*$"
+    r"|\bclosed (for|to|on|tonight|today|until|through|christmas|thanksgiving|new year)\b"
+    r"|\bno (live )?(music|event)\b|\bprivate (event|party|function)\b",
+    re.IGNORECASE,
+)
+"""A title saying there's no public show: a closure or a private booking. Not "closed" alone,
+which a band's name may hold."""
 NOT_MUSIC = re.compile(
     r"\b(karaoke|trivia|comedy|stand-up|improv night|bingo|drag|podcast|lecture|"
-    r"book club|market|yoga|workshop for kids|closed|no (live )?(music|event)( tonight)?|"
-    r"private event|"
+    r"book club|market|yoga|workshop for kids|"
     r"dj set|dance party|open mic|meet (&|and) greet|vip (package|experience|upgrade)|"
     r"merch(andise)? (package|bundle))\b",
     re.IGNORECASE,
 )
+"""Listings that aren't concerts, for sources that mix them in. A source whose listings are all
+jazz skips it: its "Swing Dance Party" or "Jazz Open Mic" is a gig."""
 
 TAGS = {
     "jam": re.compile(r"\bjam(s| session)?\b", re.IGNORECASE),
@@ -76,11 +85,13 @@ def classify(event: ScrapedEvent, source: Source, venue: VenueConfig) -> Ruling:
     # Before the source's relevance: an all-jazz room's calendar still posts closures.
     if source.exclude and source.exclude.search(labels):
         return Ruling("other", True)
-    if NOT_MUSIC.search(labels):
+    if CLOSURE.search(event.title):
         return Ruling("other", True)
     if source.relevance:
         return Ruling(source.relevance, True)
     if source.include and not source.include.search(labels):
+        return Ruling("other", True)
+    if NOT_MUSIC.search(labels):
         return Ruling("other", True)
     if JAZZ.search(labels if source.trust_categories else event.title):
         return Ruling("jazz", True)

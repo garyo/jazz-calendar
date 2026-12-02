@@ -99,9 +99,23 @@ def test_classify_include_pattern() -> None:
 def test_an_all_jazz_source_still_drops_closures() -> None:
     source = Source(id="s", adapter="ics", url="https://x", relevance="jazz", exclude="^Dark")
     v = venue("v")
-    for title in ["No Music (Closed for Holiday)", "No Live Music Tonight", "Dark: Staff Party"]:
-        assert classify(event("1", title), source, v) == Ruling("other", True)
-    assert classify(event("2", "Kim Moe Trio"), source, v) == Ruling("jazz", True)
+    closures = [
+        "No Music (Closed for Holiday)",
+        "No Live Music Tonight",
+        "Private Event (Jazz Room Closed to Public)",
+        "** Private Event **",
+        "PRIVATE PARTY",
+        "THANKSGIVING DAY CLOSED",
+        "CLOSED CHRISTMAS EVE",
+        "Closed",
+        "Dark: Staff Party",
+    ]
+    for title in closures:
+        assert classify(event("1", title), source, v) == Ruling("other", True), title
+    for title in ["Kim Moe Trio", "Closed Circuit Quartet", "Swing Dance Party", "Jazz Open Mic"]:
+        assert classify(event("2", title), source, v) == Ruling("jazz", True), title
+    mixed = Source(id="m", adapter="ics", url="https://x")
+    assert classify(event("3", "Swing Dance Party"), mixed, v) == Ruling("other", True)
 
 
 def test_an_include_match_alone_is_a_guess() -> None:
