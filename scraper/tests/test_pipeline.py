@@ -96,6 +96,14 @@ def test_classify_include_pattern() -> None:
     assert classify(event("2", "Recital", categories=["Jazz"]), source, v).relevance == "jazz"
 
 
+def test_an_all_jazz_source_still_drops_closures() -> None:
+    source = Source(id="s", adapter="ics", url="https://x", relevance="jazz", exclude="^Dark")
+    v = venue("v")
+    for title in ["No Music (Closed for Holiday)", "No Live Music Tonight", "Dark: Staff Party"]:
+        assert classify(event("1", title), source, v) == Ruling("other", True)
+    assert classify(event("2", "Kim Moe Trio"), source, v) == Ruling("jazz", True)
+
+
 def test_an_include_match_alone_is_a_guess() -> None:
     source = Source(
         id="s", adapter="ics", url="https://x", include="Jazz|Crossover Dept", unknown="adjacent"

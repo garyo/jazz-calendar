@@ -1,20 +1,20 @@
 """Decide whether an event is jazz, jazz-adjacent, or neither, and tag it.
 
-In order: the event's own `relevance` (an editor's ruling on a submitted gig), then the
-source's; the source's include/exclude patterns; keyword rules on the title and the source's
-categories; then the venue's default (everything at a dedicated jazz room is jazz). Descriptions
-count only at rooms with regular jazz, or for sources with `trust_text` (e.g. presenters whose
-blurbs are about the act), since bios elsewhere mention jazz in passing. At regular-jazz rooms a
-trio, quartet, etc. or a jam is jazz too.
+In order: the event's own `relevance` (an editor's ruling on a submitted gig); the source's
+exclude pattern and listings that aren't music (closures, trivia); the source's `relevance`;
+its include pattern; keyword rules on the title and the source's categories; then the venue's
+default (everything at a dedicated jazz room is jazz). Descriptions count only at rooms with
+regular jazz, or for sources with `trust_text` (e.g. presenters whose blurbs are about the
+act), since bios elsewhere mention jazz in passing. At regular-jazz rooms a trio, quartet, etc.
+or a jam is jazz too.
 
 A ruling is *certain* when it rests on something decisive: the event's or source's word, an
 exclude pattern or a missed include pattern, an explicit jazz genre in the title or tags, or a
 dedicated jazz room (a source with `trust_categories: false` tags too freely for its genres to
 be decisive). Matching an include pattern only keeps a listing: one that matched for a word
-other than jazz, such as a department's name, is left to the rest.
-The rest are best guesses that a language model may overrule (see llm.py). A source's
-`unknown` setting gives the guess for listings nothing else settles, for rooms where
-unfamiliar acts are usually jazz.
+other than jazz, such as a department's name, is left to the rules after it. The rest are best
+guesses that a language model may overrule (see llm.py). A source's `unknown` setting gives the
+guess for listings nothing else settles, for rooms where unfamiliar acts are usually jazz.
 """
 
 import re
@@ -44,7 +44,8 @@ COMBO = re.compile(
 )
 NOT_MUSIC = re.compile(
     r"\b(karaoke|trivia|comedy|stand-up|improv night|bingo|drag|podcast|lecture|"
-    r"book club|market|yoga|workshop for kids|closed|no event tonight|private event|"
+    r"book club|market|yoga|workshop for kids|closed|no (live )?(music|event)( tonight)?|"
+    r"private event|"
     r"dj set|dance party|open mic|meet (&|and) greet|vip (package|experience|upgrade)|"
     r"merch(andise)? (package|bundle))\b",
     re.IGNORECASE,
@@ -72,13 +73,14 @@ def classify(event: ScrapedEvent, source: Source, venue: VenueConfig) -> Ruling:
     labels = " ".join([event.title, *event.categories])
     if event.relevance:
         return Ruling(event.relevance, True)
-    if source.relevance:
-        return Ruling(source.relevance, True)
-    if source.include and not source.include.search(labels):
-        return Ruling("other", True)
+    # Before the source's relevance: an all-jazz room's calendar still posts closures.
     if source.exclude and source.exclude.search(labels):
         return Ruling("other", True)
     if NOT_MUSIC.search(labels):
+        return Ruling("other", True)
+    if source.relevance:
+        return Ruling(source.relevance, True)
+    if source.include and not source.include.search(labels):
         return Ruling("other", True)
     if JAZZ.search(labels if source.trust_categories else event.title):
         return Ruling("jazz", True)
