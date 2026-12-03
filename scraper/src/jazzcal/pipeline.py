@@ -6,10 +6,12 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from textwrap import shorten
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from rapidfuzz import fuzz
 
@@ -63,6 +65,8 @@ ALERT_EVERY = timedelta(days=7)
 """...and how often to repeat it while the source keeps failing."""
 KEEP_FOR = timedelta(days=30)
 """How long to remember past events their sources have dropped, and cached pages unused."""
+FETCH_THREADS = 6
+"""How many hosts are fetched at once."""
 
 
 def scrape(
@@ -73,18 +77,20 @@ def scrape(
     now: datetime | None = None,
 ) -> None:
     now = now or datetime.now(TZ)
-    for source in registry.sources:
-        if not source.enabled or (only and source.id not in only):
-            continue
-        if source.venue and registry.venues[source.venue].opted_out:
-            continue
-        try:
-            events, problem = scrape_source(source, http)
-        except Exception as e:
+    sources = [
+        s
+        for s in registry.sources
+        if s.enabled
+        and not (only and s.id not in only)
+        and not (s.venue and registry.venues[s.venue].opted_out)
+    ]
+    for source, outcome in _fetch_all(sources, http):
+        if isinstance(outcome, Exception):
             # One broken source must not stop the others; its last good listings stand.
-            log.exception("source %s failed", source.id)
-            store.record_failure(source.id, redact(f"{type(e).__name__}: {e}"))
+            log.error("source %s failed", source.id, exc_info=outcome)
+            store.record_failure(source.id, redact(f"{type(outcome).__name__}: {outcome}"))
             continue
+        events, problem = outcome
         log.info("source %s: %d events", source.id, len(events))
         # Nothing at all, where the last run found shows still to come, more likely means a
         # broken page than an empty calendar: keep the last good listings.
@@ -107,7 +113,34 @@ def scrape(
     log.info("pruned %d old listings and %d cached pages", listings, pages)
 
 
-def scrape_source(source: Source, http: Http) -> tuple[list[ScrapedEvent], str | None]:
+Scraped = tuple[list[ScrapedEvent], str | None]
+
+
+def _fetch_all(sources: list[Source], http: Http) -> list[tuple[Source, Scraped | Exception]]:
+    """Each source's listings, or the error that stopped it, in the sources' order.
+
+    Sources on different hosts are fetched at once, those on the same host one after another.
+    Politeness doesn't rest on this grouping: the Http client spaces each host's requests
+    whichever threads make them."""
+    by_host: dict[str, list[Source]] = {}
+    for source in sources:
+        by_host.setdefault(urlsplit(source.url).hostname or source.url, []).append(source)
+
+    def fetch(group: list[Source]) -> dict[str, Scraped | Exception]:
+        outcomes: dict[str, Scraped | Exception] = {}
+        for source in group:
+            try:
+                outcomes[source.id] = scrape_source(source, http)
+            except Exception as e:
+                outcomes[source.id] = e
+        return outcomes
+
+    with ThreadPoolExecutor(FETCH_THREADS, thread_name_prefix="fetch") as pool:
+        outcomes = {k: v for done in pool.map(fetch, by_host.values()) for k, v in done.items()}
+    return [(source, outcomes[source.id]) for source in sources]
+
+
+def scrape_source(source: Source, http: Http) -> Scraped:
     """What a source lists, with the source's title rewrites applied, less any they leave
     without a title; and a problem to report, if any.
 
@@ -333,13 +366,15 @@ def overrule(
             continue
         name = lookup.name if lookup and searched else classifier.name
         relevance = verdict.relevance
+        logged: set[str] = set()  # one line per change, not per night the act is listed
         for c in group:
             ruled = c.ruling.relevance
             if relevance == "other" and ruled != "other" and verdict.confidence < DROP_CONFIDENCE:
                 continue
             if ruled == "other" and relevance != "other" and verdict.confidence < ADD_CONFIDENCE:
                 continue
-            if ruled != relevance:
+            if ruled != relevance and ruled not in logged:
+                logged.add(ruled)
                 log.info(
                     "%s: %r at %s: %s -> %s (%.2f, %s)", name, q.title, c.venue,
                     ruled, relevance, verdict.confidence, verdict.reason,

@@ -1,6 +1,10 @@
 import ipaddress
+import itertools
 import os
+import threading
+import time
 from collections.abc import Callable, Collection
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -138,6 +142,41 @@ def test_requests_to_a_host_are_spaced_by_crawl_delay(
     assert times["https://club.example/b"] - times["https://club.example/a"] == 10
     # Another host isn't held up by this one's delay.
     assert times["https://other.example/robots.txt"] == times["https://club.example/b"]
+
+
+def test_threads_take_turns_at_a_host(
+    tmp_path: Path, today: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On the real clock, briefly: requests to one host never overlap and stay spaced, while
+    another host's go ahead meanwhile."""
+    monkeypatch.setattr(http_module, "MIN_INTERVAL", 0.2)
+    lock = threading.Lock()
+    seen: list[tuple[str, float, float]] = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        start = time.monotonic()
+        time.sleep(0.05)
+        with lock:
+            seen.append((request.url.host, start, time.monotonic()))
+        return httpx.Response(200, text="ok")
+
+    urls = [f"https://{host}/{n}" for host in ("club.example", "other.example") for n in range(3)]
+    began = time.monotonic()
+    with (
+        Http(
+            tmp_path / "cache", max_age=timedelta(0), transport=httpx.MockTransport(serve)
+        ) as http,
+        ThreadPoolExecutor(len(urls)) as pool,
+    ):
+        list(pool.map(http.get, urls))
+    elapsed = time.monotonic() - began
+    for host in ("club.example", "other.example"):
+        visits = sorted((s, e) for h, s, e in seen if h == host)
+        assert len(visits) == 4  # robots.txt once, then three pages
+        for (_, end), (start, _) in itertools.pairwise(visits):
+            assert start - end >= 0.2 - 0.01
+    # Four spaced visits to each host, both hosts at once: about 0.8 s, not 1.6.
+    assert elapsed < 1.3
 
 
 def test_cache_freshness_and_conditional_get(

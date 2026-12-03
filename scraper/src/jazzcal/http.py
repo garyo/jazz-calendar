@@ -4,6 +4,9 @@ to each host, and caches responses on disk so reruns don't refetch.
 Pages fetched within `max_age` come straight from the cache; older ones are revalidated with
 a conditional GET. Offline mode serves only from the cache, for working on parsers.
 
+One client may serve several threads at once: each host still gets one request at a time,
+spaced as above, however many threads want it.
+
 It's careful too: it follows redirects itself, checking robots.txt for every host along the
 way and refusing anything but http(s) to public addresses, so a venue page can't point it at
 the local network. Responses are capped at MAX_BYTES.
@@ -15,6 +18,7 @@ import json
 import logging
 import re
 import socket
+import threading
 import time
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -133,6 +137,8 @@ class Http:
         )
         self._robots: dict[str, Protego | None] = {}
         self._last_request: dict[str, float] = {}
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
 
     def close(self) -> None:
         self._client.close()
@@ -200,8 +206,19 @@ class Http:
         if private := next((a for a in addresses if not _is_public(a)), None):
             raise FetchError(f"refusing {redact(str(url))}: {url.host} is {private}, not public")
 
+    def _lock(self, key: str) -> threading.Lock:
+        with self._locks_guard:
+            return self._locks.setdefault(key, threading.Lock())
+
     def _send(self, request: httpx.Request, robots: Protego | None) -> _Reply:
-        """Send one request, retrying server errors and failed connections a couple of times."""
+        """Send one request, retrying server errors and failed connections a couple of times.
+        The host's lock is held throughout, retries included, so no other thread's request
+        cuts in."""
+        host = request.url.host
+        with self._lock(f"host {host}"):
+            return self._send_spaced(request, robots)
+
+    def _send_spaced(self, request: httpx.Request, robots: Protego | None) -> _Reply:
         url, host = redact(str(request.url)), request.url.host
         delay = max(MIN_INTERVAL, (robots.crawl_delay(BOT_NAME) or 0) if robots else 0)
         attempt = 0
@@ -249,9 +266,11 @@ class Http:
         """Parsed robots.txt for the URL's host; None means everything is allowed."""
         parts = urlsplit(url)
         origin = f"{parts.scheme}://{parts.netloc}"
-        if origin not in self._robots:
-            self._robots[origin] = self._load_robots(f"{origin}/robots.txt")
-        return self._robots[origin]
+        # Held while loading, so threads wanting the same host's rules fetch them once.
+        with self._lock(f"robots {origin}"):
+            if origin not in self._robots:
+                self._robots[origin] = self._load_robots(f"{origin}/robots.txt")
+            return self._robots[origin]
 
     def _load_robots(self, robots_url: str) -> Protego | None:
         cached = self._read_cache(robots_url)

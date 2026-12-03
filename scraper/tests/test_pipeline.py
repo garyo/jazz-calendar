@@ -1,5 +1,6 @@
 import hashlib
 import re
+import threading
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -413,6 +414,31 @@ def test_empty_run_after_a_full_one_is_a_failure(scrape: Scraper, store: Store) 
         assert by_id["s"].error == "0 events from fake (had 1 upcoming last run)"
         # A source that had nothing last time either is fine.
         assert by_id["t"].ok
+
+
+def test_hosts_are_fetched_at_once_each_in_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    urls = {"a1": "https://a.example/1", "b": "https://b.example/", "a2": "https://a.example/2",
+            "bad": "https://c.example/"}  # fmt: skip
+    sources = [Source(id=id, adapter="fake", url=url) for id, url in urls.items()]
+    first_of_each_host = threading.Barrier(2, timeout=5)  # passes only if both run at once
+    started: list[str] = []
+
+    def adapter(source: Source, http: Http) -> list[ScrapedEvent]:
+        started.append(source.id)
+        if source.id == "bad":
+            raise FetchError("down")
+        if source.id in ("a1", "b"):
+            first_of_each_host.wait()
+        return [event(source.id, f"Gig {source.id}")]
+
+    monkeypatch.setattr(pipeline, "get_adapter", lambda name: adapter)
+    with Http(tmp_path / "cache", offline=True, max_age=timedelta(hours=6)) as http:
+        outcomes = pipeline._fetch_all(sources, http)
+    assert [s.id for s, _ in outcomes] == list(urls)
+    assert isinstance(outcomes[3][1], FetchError)
+    assert started.index("a1") < started.index("a2")
 
 
 def test_a_fallback_fills_in_but_is_reported(
