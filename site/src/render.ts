@@ -62,8 +62,16 @@ function creditLink(credit: SourceEntry | SourceCredit): Node | string {
 }
 
 /** Venue, neighborhood and town; themes may leave out the neighborhood. */
-function renderVenue(venueId: string, venue: Venue | undefined): Node {
-  if (!venue) return h("p", { class: "event-venue" }, venueId);
+/** The venue and its town, then who presents the show there, if anyone else does. */
+function renderVenue(
+  venueId: string,
+  venue: Venue | undefined,
+  presenter?: string | null,
+): Node {
+  const credit =
+    presenter &&
+    h("span", { class: "event-presenter" }, `presented by ${presenter}`);
+  if (!venue) return h("p", { class: "event-venue" }, venueId, credit);
   const href = safeUrl(venue.url);
   const location = venueLocation(venue);
   const hood = location.slice(0, -venue.town.length);
@@ -77,6 +85,7 @@ function renderVenue(venueId: string, venue: Venue | undefined): Node {
       hood && h("span", { class: "event-hood" }, hood),
       venue.town,
     ),
+    credit,
   );
 }
 
@@ -240,7 +249,7 @@ function renderEvent(
         artists.length > 0 &&
           h("span", { class: "event-artists" }, `with ${artists.join(", ")}`),
       ),
-      renderVenue(event.venue, venue),
+      renderVenue(event.venue, venue, event.presenter),
       renderExtra(event, about, via),
       !event.cancelled &&
         renderAddToCalendar(event, venue, about, credits, via),

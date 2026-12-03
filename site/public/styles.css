@@ -1497,6 +1497,13 @@ a.event-link:hover {
   content: " · ";
 }
 
+/* "presented by Global Arts Live": small print under the venue. */
+.event-presenter {
+  display: block;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
 .event-extra {
   grid-area: extra;
   font-size: 0.875rem;

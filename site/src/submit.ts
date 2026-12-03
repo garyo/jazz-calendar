@@ -121,6 +121,7 @@ export function submitDialog(): SubmitDialog {
   const daysField = byId<HTMLElement>("submit-days");
   const weeksField = byId<HTMLElement>("submit-weeks");
   const priceField = byId<HTMLElement>("submit-price-field");
+  const presenterField = byId<HTMLElement>("submit-presenter-field");
   const tba = byId<HTMLInputElement>("submit-tba");
   const date = byId<HTMLInputElement>("submit-date");
   const times = [
@@ -182,6 +183,7 @@ export function submitDialog(): SubmitDialog {
     const regular = repeats.value !== "once";
     showGroup(dateField, !regular);
     showGroup(priceField, !regular);
+    showGroup(presenterField, !regular);
     showGroup(daysField, regular);
     showGroup(weeksField, repeats.value === "monthly");
     showGroup(otherVenue, venue.value === OTHER_VENUE);

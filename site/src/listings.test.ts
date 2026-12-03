@@ -212,11 +212,12 @@ describe("filterEvents", () => {
     expect(shown({ day: "2026-10-14" }, evening)).toEqual([]);
   });
 
-  test("search matches title, artists and venue, ignoring accents and apostrophes", () => {
+  test("search matches title, artists, venue and presenter, ignoring accents and apostrophes", () => {
     expect(shown({ query: "vance chen" }, evening)).toEqual(["e1a3"]);
     expect(shown({ query: "WALLYS" }, evening)).toEqual(["e1a2"]);
     expect(shown({ query: "cafe" }, evening)).toEqual(["e1a2"]);
     expect(shown({ query: "scullers" }, evening)).toEqual(["e1a5"]);
+    expect(shown({ query: "vivo" }, evening)).toEqual(["e1aa"]);
     expect(shown({ query: "nobody plays here" }, evening)).toEqual([]);
   });
 });

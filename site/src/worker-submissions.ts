@@ -96,7 +96,7 @@ const ID = /^[0-9a-f-]{36}$/;
 
 /** Columns the scraper may see; never the submitter's details. */
 const PUBLIC_COLUMNS =
-  "id, title, date, start_time, end_time, venue, price, url, relevance";
+  "id, title, date, start_time, end_time, venue, price, presenter, url, relevance";
 
 type Row = Record<string, unknown>;
 
@@ -383,6 +383,7 @@ async function review(
       end_time: gig.end_time,
       venue: gig.venue,
       price: gig.price,
+      presenter: gig.presenter,
       url: gig.url,
       relevance,
       editor_note,

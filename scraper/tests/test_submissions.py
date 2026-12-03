@@ -20,6 +20,7 @@ def test_parse() -> None:
     assert quartet.venue == "lilypad"
     assert quartet.url == "https://example.com/gigs/fictional-quartet"
     assert quartet.price == "$15"
+    assert quartet.presenter == "Example Jazz Series"
     assert quartet.relevance == "jazz"
 
     assert late.title == "Late Set: Example Organ Trio"
@@ -29,6 +30,7 @@ def test_parse() -> None:
     assert late.end.timestamp() - late.start.timestamp() == 5.5 * 3600
     assert late.relevance == "adjacent"
     assert late.price is None
+    assert late.presenter is None
 
     assert brunch.all_day
     assert brunch.start == datetime(2026, 10, 25, tzinfo=TZ)

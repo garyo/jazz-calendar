@@ -16,7 +16,7 @@ from rapidfuzz import fuzz
 from jazzcal import notify
 from jazzcal.adapters import get_adapter, is_cancelled, uncancelled
 from jazzcal.classify import Ruling, classify, tags
-from jazzcal.config import TZ, Registry, night_of
+from jazzcal.config import TZ, Registry, VenueConfig, night_of
 from jazzcal.export import site_url
 from jazzcal.http import Http, redact
 from jazzcal.llm import Classifier, Question, Verdict
@@ -478,6 +478,16 @@ def _hash(text: str) -> str:
     return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 
+def _presenter(c: Candidate, venue: VenueConfig) -> str | None:
+    """Who presents the show, by any of its listings; never just the venue again."""
+    for m in (c, *c.merged):
+        credit = m.source.credit if m.source.presents else None
+        name = m.scraped.presenter or (credit.name if credit else None)
+        if name and name.casefold() != venue.name.casefold():
+            return name
+    return None
+
+
 def _publish(c: Candidate, registry: Registry) -> Event:
     s = c.scraped
     others = [m.scraped for m in c.merged]
@@ -502,6 +512,7 @@ def _publish(c: Candidate, registry: Registry) -> Event:
         if "jazz" in (c.ruling.relevance, *(m.ruling.relevance for m in c.merged))
         else "adjacent",
         tags=list(dict.fromkeys(t for e in (s, *others) for t in tags(e))),
+        presenter=_presenter(c, venue),
         cancelled=s.cancelled,
         sources=c.sources,
     )

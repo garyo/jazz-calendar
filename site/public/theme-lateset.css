@@ -331,6 +331,16 @@
     color: var(--ink);
   }
 
+  /* The venue runs inline here, so its presenter follows on the line. */
+  .event-presenter {
+    display: inline;
+    font-size: inherit;
+  }
+
+  .event-presenter::before {
+    content: " · ";
+  }
+
   .event-hood {
     display: none;
   }

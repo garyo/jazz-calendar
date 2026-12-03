@@ -45,6 +45,8 @@ export interface CalendarEvent {
   relevance: Relevance;
   /** e.g. "jam", "brunch", "big band". */
   tags?: string[];
+  /** Who presents it, when not the venue, e.g. "Global Arts Live". */
+  presenter?: string | null;
   cancelled?: boolean;
   /** Ids of the sources that list this event. */
   sources: string[];

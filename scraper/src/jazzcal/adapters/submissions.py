@@ -37,6 +37,7 @@ class ApprovedGig(BaseModel):
     """An end at or before the start is after midnight."""
     venue: str
     price: str | None
+    presenter: str | None = None
     url: str
     relevance: Listed
 
@@ -88,5 +89,6 @@ def _event(gig: ApprovedGig) -> ScrapedEvent | None:
         venue=gig.venue,
         url=gig.url,
         price=clean(gig.price),
+        presenter=clean(gig.presenter),
         relevance=gig.relevance,
     )

@@ -338,7 +338,7 @@ scraper stays the only publisher of the feed:
    the confirmation link, with a search box for the tab's cards and a count
    of what's waiting on the Pending and Acts tabs. A pending card notes what
    the calendar already lists at its venue and nights. Approving saves any edits (title, how often, date
-   or days, times, venue, price) and needs a relevance (jazz or
+   or days, times, venue, price, presenter) and needs a relevance (jazz or
    jazz-adjacent) and a venue: a listed one, or for a room we don't list, a
    new one from the details on the card (an id, and how much jazz it
    books). The venue and the approval are written in one D1 batch. The
@@ -367,7 +367,7 @@ scraper stays the only publisher of the feed:
 4. The scraper's `submissions` source reads
    `GET /api/submissions/approved` with its publish token: upcoming approved
    gigs with only the publishable fields (id, title, date, times, venue id,
-   price, link, relevance). They join the next daily build, below the
+   price, presenter, link, relevance). They join the next daily build, below the
    venues' own sources, so a venue's listing of the same show wins.
 5. Each scrape also reads `GET /api/registry` (same token): the revision,
    the added venues, the hidden listings (without their notes), the

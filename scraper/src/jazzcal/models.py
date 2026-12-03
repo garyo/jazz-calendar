@@ -102,6 +102,11 @@ class Source(Model):
     url: str
     venue: str | None = Field(None, description="Venue id for single-venue sources")
     credit: Credit | None = Field(None, description="Required for enabled sources")
+    presents: bool = Field(
+        False,
+        description="A presenter booking shows at others' venues: its listings credit it as "
+        "their presenter, by its credit's name",
+    )
     enabled: bool = True
     exact: bool = Field(
         False,
@@ -189,6 +194,7 @@ class ScrapedEvent(Model):
     categories: list[str] = Field(default_factory=list, description="Source's own tags")
     text: str | None = Field(None, description="Description, used only for classification")
     cancelled: bool = False
+    presenter: str | None = Field(None, description="Who presents it, such as a concert series")
     relevance: Listed | None = Field(
         None, description="A ruling the source makes per event, e.g. an editor's review"
     )
@@ -216,6 +222,9 @@ class Event(Model):
     artists: list[str] = Field(default_factory=list)
     relevance: Listed
     tags: list[str] = Field(default_factory=list, description="e.g. 'jam', 'brunch', 'big band'")
+    presenter: str | None = Field(
+        None, description="Who presents it, when not the venue, e.g. 'Global Arts Live'"
+    )
     cancelled: bool = False
     sources: list[str] = Field(description="Ids of the sources that list this event")
 

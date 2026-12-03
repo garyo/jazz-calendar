@@ -800,6 +800,34 @@ def test_feed_credits_the_sources_it_lists(store: Store) -> None:
     ]
 
 
+def test_listings_credit_their_presenter_but_never_the_venue_again(store: Store) -> None:
+    series = Source(
+        id="series",
+        adapter="ics",
+        url="https://s",
+        presents=True,
+        credit=Credit(name="Example Jazz Series", url="https://series.example/"),
+    )
+    registry = Registry({"club": venue("club", "dedicated")}, [*credited_sources(), series])
+    store.record_success(
+        "own",
+        [
+            event("1", "Pat Doe Quartet"),
+            event("2", "Lee Roe Trio", hours=30),
+            event("3", "Kim Moe Duo", hours=54, presenter="Fictional Concerts"),
+            event("4", "Sam Poe Nonet", hours=78, presenter="club"),
+        ],
+    )
+    store.record_success("series", [event("a", "Pat Doe Quartet", venue="club")])
+    feed = pipeline.build(registry, store, NOW).feed
+    assert {e.title: e.presenter for e in feed.events} == {
+        "Pat Doe Quartet": "Example Jazz Series",
+        "Lee Roe Trio": None,
+        "Kim Moe Duo": "Fictional Concerts",
+        "Sam Poe Nonet": None,
+    }  # fmt: skip
+
+
 def test_secrets_are_redacted_from_errors() -> None:
     url = "https://api.example.com/events.json?venueId=1&apikey=s3cret&size=100&token=t0k"
     assert redact(f"HTTP 504 for {url}") == (

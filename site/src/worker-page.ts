@@ -180,6 +180,9 @@ function musicEvent(
           })),
         }
       : {}),
+    ...(event.presenter
+      ? { organizer: { "@type": "Organization", name: event.presenter } }
+      : {}),
     ...(event.ticket_url
       ? { offers: { "@type": "Offer", url: event.ticket_url } }
       : {}),

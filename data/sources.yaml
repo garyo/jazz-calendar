@@ -243,6 +243,7 @@
   adapter: jsonld
   url: https://www.vivoperformingarts.org/live-performances/performance-event-calendar/?genre=jazz
   credit: {name: "Vivo Performing Arts", url: https://www.vivoperformingarts.org}
+  presents: true
   relevance: jazz
   options:
     follow: a[href*="/productions/"]
@@ -255,6 +256,7 @@
   adapter: jsonld
   url: https://www.globalartslive.org/events/list-events
   credit: {name: "Global Arts Live", url: https://www.globalartslive.org/events/list-events}
+  presents: true
   options:
     follow: a[href^="/content/event_page/"]
     max_follow: 60

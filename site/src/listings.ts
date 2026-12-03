@@ -149,7 +149,12 @@ export function matchingEvents(
     return (
       matchesSelection(event, venue, state) &&
       matchesTerms(
-        [event.title, ...(event.artists ?? []), venue?.name ?? ""],
+        [
+          event.title,
+          ...(event.artists ?? []),
+          venue?.name ?? "",
+          event.presenter ?? "",
+        ],
         terms,
       )
     );

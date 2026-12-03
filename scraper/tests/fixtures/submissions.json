@@ -8,6 +8,7 @@
       "end_time": "23:00",
       "venue": "lilypad",
       "price": "$15",
+      "presenter": "Example Jazz Series",
       "url": "https://example.com/gigs/fictional-quartet",
       "relevance": "jazz"
     },

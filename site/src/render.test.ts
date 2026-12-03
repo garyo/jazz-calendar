@@ -29,6 +29,19 @@ function row(event: CalendarEvent): HTMLElement {
   return li;
 }
 
+describe("a listing's presenter", () => {
+  test("is credited under the venue", () => {
+    const venue = row(byId("e1aa")).querySelector(".event-venue");
+    expect(venue?.querySelector(".event-presenter")?.textContent).toBe(
+      "presented by Vivo Performing Arts",
+    );
+  });
+
+  test("a listing without one shows none", () => {
+    expect(row(byId("e1a3")).querySelector(".event-presenter")).toBeNull();
+  });
+});
+
 describe("a listing's credit", () => {
   test("a third party's listing says 'via' it, linked in a new tab", () => {
     const via = row(byId("e1a5")).querySelector(".event-extra .event-via");

@@ -589,7 +589,10 @@ describe("GET /api/submissions/approved", () => {
   });
 
   test("lists upcoming approved gigs with publishable fields only", async () => {
-    const shown = await submitted({ date: addDays(today, 3) });
+    const shown = await submitted({
+      date: addDays(today, 3),
+      presenter: "Example Jazz Series",
+    });
     await approve(shown);
     const past = await submitted({ title: "Past", date: addDays(today, 1) });
     await approve(past);
@@ -623,6 +626,7 @@ describe("GET /api/submissions/approved", () => {
           end_time: "23:00",
           venue: "lilypad",
           price: "$15",
+          presenter: "Example Jazz Series",
           url: "https://example.com/gigs/fictional-quartet",
           relevance: "jazz",
         },
@@ -665,14 +669,19 @@ const thursdays = {
 };
 
 describe("regulars", () => {
-  test("stores the weekdays and weeks, and no date or price", async () => {
-    const weekly = await submitted({ ...thursdays, days: ["thu", "mon"] });
+  test("stores the weekdays and weeks, and no date, price or presenter", async () => {
+    const weekly = await submitted({
+      ...thursdays,
+      days: ["thu", "mon"],
+      presenter: "Example Jazz Series",
+    });
     expect(row(weekly)).toMatchObject({
       kind: "regular",
       date: null,
       days: '["mon","thu"]',
       nth: "[]",
       price: null,
+      presenter: null,
     });
     const monthly = await submitted({
       ...thursdays,

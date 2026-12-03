@@ -55,6 +55,7 @@ export const MAX_LENGTH = {
   venue_id: 40,
   venue_neighborhood: 60,
   price: 40,
+  presenter: 100,
   url: 500,
   submitter_name: 100,
   submitter_email: 200,
@@ -91,6 +92,8 @@ export interface Gig {
   /** Home page of the unlisted venue. */
   venue_url: string | null;
   price: string | null;
+  /** Who presents a gig, such as a concert series, when not the venue. */
+  presenter: string | null;
   /** A page confirming the gig. */
   url: string;
 }
@@ -123,6 +126,7 @@ export interface ApprovedGig {
   end_time: string | null;
   venue: string;
   price: string | null;
+  presenter: string | null;
   url: string;
   relevance: Relevance;
 }
@@ -342,8 +346,9 @@ function readGig(fields: Reader, ctx: ValidationContext): Gig {
     venue_town: other ? fields.text("venue_town", true) : null,
     venue_address: other ? fields.text("venue_address", true) : null,
     venue_url: other ? fields.url("venue_url", false) : null,
-    // The site lists regulars without prices.
+    // The site lists regulars without prices or presenters.
     price: schedule.kind === "gig" ? fields.text("price") : null,
+    presenter: schedule.kind === "gig" ? fields.text("presenter") : null,
     url: fields.url("url") ?? "",
   };
 }

@@ -404,6 +404,7 @@ function renderCard(s: Submission): HTMLLIElement {
   const days = checkboxes("days", "Days", DAYS, s.days ?? []);
   const weeks = checkboxes("nth", "Which weeks", WEEKS, s.nth ?? []);
   const price = field("Price", input("price", s.price));
+  const presenter = field("Presented by", input("presenter", s.presenter));
   const venue = venueSelect(s);
   const newVenue =
     unlisted &&
@@ -425,6 +426,7 @@ function renderCard(s: Submission): HTMLLIElement {
   const sync = () => {
     showGroup(date, repeats.value === "once");
     showGroup(price, repeats.value === "once");
+    showGroup(presenter, repeats.value === "once");
     showGroup(days, repeats.value !== "once");
     showGroup(weeks, repeats.value === "monthly");
     if (newVenue) showGroup(newVenue, venue.value === OTHER_VENUE);
@@ -449,6 +451,7 @@ function renderCard(s: Submission): HTMLLIElement {
       field("Venue", venue, true),
       newVenue,
       price,
+      presenter,
       relevanceChoice(s),
       field(
         "Editor note (private)",
@@ -507,6 +510,7 @@ function edits(form: HTMLFormElement): Record<string, unknown> {
       "end_time",
       "venue",
       "price",
+      "presenter",
       "editor_note",
       ...VENUE_FIELDS,
     ]),

@@ -96,6 +96,19 @@
           "title": "Tags",
           "type": "array"
         },
+        "presenter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who presents it, when not the venue, e.g. 'Global Arts Live'",
+          "title": "Presenter"
+        },
         "cancelled": {
           "default": false,
           "title": "Cancelled",
@@ -123,6 +136,7 @@
         "artists",
         "relevance",
         "tags",
+        "presenter",
         "cancelled",
         "sources"
       ],

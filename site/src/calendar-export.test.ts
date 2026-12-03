@@ -147,6 +147,13 @@ describe("buildCalendar", () => {
     ]);
   });
 
+  test("names the presenter first in the description", () => {
+    const [lines] = only([{ ...show, presenter: "Example Jazz Series" }]);
+    expect(lines.find((line) => line.startsWith("DESCRIPTION:"))).toStartWith(
+      String.raw`DESCRIPTION:Presented by Example Jazz Series\n$15-25`,
+    );
+  });
+
   test("credits a third party in the description, keeping the UID", () => {
     const own: SourceCredit = {
       id: "own",

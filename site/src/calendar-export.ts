@@ -110,14 +110,15 @@ export function eventLocation(venue?: Venue): string {
 }
 
 /**
- * Price, the details and ticket links, then the third parties the listing
- * came through, one per line.
+ * Presenter, price, the details and ticket links, then the third parties
+ * the listing came through, one per line.
  */
 export function eventDescription(
   event: CalendarEvent,
   via: readonly SourceCredit[] = [],
 ): string {
   return [
+    event.presenter && `Presented by ${event.presenter}`,
     event.price,
     `Details: ${event.url}`,
     event.ticket_url && `Tickets: ${event.ticket_url}`,
