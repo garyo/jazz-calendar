@@ -297,6 +297,21 @@
     Via the Ticketmaster Discovery API, which carries Regattabar's TicketWeb listings.
     TicketWeb's own pages forbid robots, so never scrape them.
 
+- id: regattabar-on-the-road
+  adapter: ticketmaster
+  url: https://app.ticketmaster.com/discovery/v2/events.json
+  credit: {name: "Ticketmaster", url: https://www.ticketmaster.com, via: true}
+  venue: arrow-street-arts
+  include: \bRegattabar on the Road\b
+  unknown: jazz
+  title_strip: ^Arrow Street Arts presents\s+
+  options:
+    venue_id: KovZ917ASVu
+  notes: >-
+    Regattabar's touring series, mostly at Arrow Street Arts, via the Ticketmaster Discovery
+    API. Ticketmaster files some of its shows as Pop or World, so the
+    genre search misses them. Arrow Street's other shows (Passim's, ...) are left out.
+
 - id: scullers-tm
   adapter: ticketmaster
   url: https://app.ticketmaster.com/discovery/v2/events.json
