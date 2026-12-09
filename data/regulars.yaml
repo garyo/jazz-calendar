@@ -138,3 +138,14 @@
   relevance: jazz
   url: https://bostix.org/event/live-jazz-the-roma-ristorante/
   checked: 2026-11-24
+
+# GBH's series page; its terms forbid automated collection, so this is entered by hand. Each
+# month's band is on the page. No shows June through August.
+- venue: gbh-studio-bpl
+  title: GBH Jazz Night, with JazzBoston
+  when: 2nd Thursdays, September–May, 5:30–6:30 pm, free
+  days: [thu]
+  nth: [2]
+  relevance: jazz
+  url: https://www.wgbh.org/events/gbh-jazz-night
+  checked: 2026-12-09

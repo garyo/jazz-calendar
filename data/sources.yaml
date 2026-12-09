@@ -330,6 +330,18 @@
     Squarespace list page (its ?format=json is robots-disallowed). Genre labels come through as
     categories; "Avant-garde" and unlabeled acts don't match the classifier's keywords yet.
 
+- id: lous
+  adapter: squarespace
+  url: https://wearelous.com/lous-live
+  credit: {name: "Lou’s live music calendar", url: https://wearelous.com/lous-live}
+  venue: lous
+  exclude: \b(closed|private event)\b
+  # "thursday – R&B Soul – Loren Benn – in the performance space": the weekday and the room go.
+  title_strip: '^(mon|tues|wednes|thurs|fri|satur|sun)day\s*[–—-]\s*|\s*[–—-]\s*in the (performance space|lounge)\s*$'
+  notes: >-
+    Squarespace list page. Jazz brunches and lounge duos among R&B, DJ, tango and private
+    nights, so the classifier rules on each. No terms of use on the site (checked 2026-12-09).
+
 - id: scullers
   adapter: musicidb
   url: https://musicidb.com/venue/getVenueEvents.htm?listType=upcoming&frameType=listWidget&descrip=1&venueId=715

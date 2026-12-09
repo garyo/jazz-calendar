@@ -213,6 +213,14 @@
   jazz_level: occasional
   aliases: [BPL]
 
+- id: gbh-studio-bpl
+  name: GBH Studio at the Boston Public Library
+  address: 700 Boylston St
+  town: Boston
+  neighborhood: Back Bay
+  url: https://www.wgbh.org/events
+  jazz_level: occasional
+
 - id: ica-boston
   name: ICA Boston
   address: 25 Harbor Shore Dr
@@ -293,6 +301,14 @@
   neighborhood: Harvard Square
   url: https://www.arrowstarts.org
   jazz_level: occasional
+
+- id: lous
+  name: Lou's
+  address: 13 Brattle St
+  town: Cambridge
+  neighborhood: Harvard Square
+  url: https://wearelous.com
+  jazz_level: regular
 
 - id: lizard-lounge
   name: Lizard Lounge
