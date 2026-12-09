@@ -9,8 +9,9 @@
  *                                        scraper (PUBLISH_TOKEN)
  *   GET  /api/registry                   approved regulars, added venues,
  *                                        hidden listings, rulings, the
- *                                        feed's revision and the next run
- *                                        asked for, for the scraper
+ *                                        feed's revision, the next run
+ *                                        asked for and the count of mail
+ *                                        waiting, for the scraper
  *                                        (PUBLISH_TOKEN)
  *
  * The admin venue routes are in worker-venues.ts, the hidden listings' in
@@ -42,6 +43,7 @@ import {
   readBody,
   unauthorized,
 } from "./worker-http";
+import { selectWaitingMail } from "./worker-mail";
 import { type NotifyEnv, notify } from "./worker-notify";
 import { bumpRevision, readRevision } from "./worker-revision";
 import {
@@ -275,7 +277,7 @@ async function registry(
   if (!(await hasBearer(request, env.PUBLISH_TOKEN))) {
     return unauthorized("publish");
   }
-  const [revision, venues, regulars, hidden, rulings, run] =
+  const [revision, venues, regulars, hidden, rulings, run, mail] =
     await env.DB.batch<Row>([
       readRevision(env.DB),
       selectVenues(env),
@@ -287,6 +289,7 @@ async function registry(
       selectHidden(env.DB),
       selectRulings(env.DB),
       selectQueuedRun(env.DB),
+      selectWaitingMail(env.DB),
     ]);
   return jsonResponse(200, {
     revision: revision.results[0].n,
@@ -295,6 +298,7 @@ async function registry(
     hidden: hidden.results,
     rulings: rulings.results,
     run: run.results[0] ?? null,
+    mail: mail.results[0].n,
   });
 }
 

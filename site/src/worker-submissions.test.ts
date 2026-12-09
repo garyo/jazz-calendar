@@ -1,55 +1,17 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Submission } from "./submission";
 import { addDays, dayKey } from "./time";
 import worker, { type Env } from "./worker";
+import { fakeD1, freshDatabase } from "./worker-testing";
 
 const sample = await Bun.file(
   new URL("../../schema/sample-events.json", import.meta.url),
 ).text();
-const migrations = new URL("../migrations/", import.meta.url).pathname;
-const schema = (
-  await Promise.all(
-    [...new Bun.Glob("*.sql").scanSync(migrations)]
-      .sort()
-      .map((name) => Bun.file(migrations + name).text()),
-  )
-).join("\n");
-
 const ADMIN = "admin-token";
 const PUBLISH = "publish-token";
 const SECRET = "turnstile-secret";
 const today = dayKey(new Date());
-
-/** D1's statement API over an in-memory SQLite database. */
-function fakeD1(db: Database): D1Database {
-  type Value = string | number | null;
-  const statement = (sql: string, args: Value[] = []) => ({
-    bind: (...values: Value[]) => statement(sql, values),
-    run: async () => {
-      db.query(sql).run(...args);
-      return { success: true, results: [] };
-    },
-    first: async () => db.query(sql).get(...args) ?? null,
-    all: async () => ({ success: true, results: db.query(sql).all(...args) }),
-  });
-  type Statement = ReturnType<typeof statement>;
-  return {
-    prepare: (sql: string) => statement(sql),
-    batch: async (statements: Statement[]) => {
-      const results = [];
-      db.run("BEGIN");
-      try {
-        for (const s of statements) results.push(await s.all());
-        db.run("COMMIT");
-      } catch (error) {
-        db.run("ROLLBACK");
-        throw error;
-      }
-      return results;
-    },
-  } as unknown as D1Database;
-}
 
 function fakeBucket(feed: string | null): R2Bucket {
   return {
@@ -85,8 +47,7 @@ let waiting: Promise<unknown>[];
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
-  db = new Database(":memory:");
-  db.exec(schema);
+  db = freshDatabase();
   env = {
     ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
     DATA: fakeBucket(sample),
@@ -915,6 +876,7 @@ describe("GET /api/registry", () => {
       hidden: [],
       rulings: [],
       run: null,
+      mail: 0,
     });
 
     // Regulars stay out of the dated gigs.

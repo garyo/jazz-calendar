@@ -12,6 +12,7 @@ uv run jazzcal show lilypad        # print what a source yields, without storing
 uv run jazzcal run --offline       # rebuild from cached pages only, no network
 uv run jazzcal publish             # upload var/out/ to the site
 uv run jazzcal submit ../private/gigs.json  # queue gigs for review on /admin (see submit.py)
+uv run jazzcal mail --file saved.eml  # show what an email would queue (see mail.py)
 uv run jazzcal schema              # regenerate ../schema/events.schema.json
 uv run jazzcal adapters            # list the adapters and the options each takes
 ```
@@ -159,6 +160,22 @@ and runs `jazzcal requested`, which tells the site the run has started (`POST /a
 carries it out and reports how it ended, with the error if it failed. Its scraping ignores the
 page cache (`--max-age 0`), so the site spaces these runs out: a full run every half hour, one
 source every ten minutes.
+
+### Gigs from mail
+
+Mail to `listings@bostonjazzcalendar.com` reaches the site's Worker through Cloudflare Email
+Routing; the Worker keeps it (`site/src/worker-mail.ts`) and `/api/registry` counts what's
+waiting, so `jazzcal refresh` reads it within a minute (`mail.py`). Only senders in
+`../data/mailers.yaml` are read, and the owner's forwards: the runner's env sets
+`JAZZCAL_MAIL_FORWARDERS` (comma-separated addresses) and, to queue the gigs,
+`JAZZCAL_SUBMIT_TOKEN`. Other mail is deleted unread, as is mail from or forwarded from a
+`private` sender. A model (`mail.MODEL`) lists the shows the email announces; a show is kept
+only when the email bears out its title, date and time, as with `llmtext`, and only the jazz
+and adjacent ones still to come, not in the feed and not queued from earlier mail, are queued
+for review on /admin. The site records what came of each message (`POST /api/mail/:id`).
+
+To teach it a new newsletter, add the sender to `mailers.yaml` with `hints` on how its mail
+is laid out, and try a saved copy with `jazzcal mail --file`, which queues nothing.
 
 The `submissions` source is `exact`: it lists exactly what's approved, so a gig it stops listing
 leaves the feed at once, rather than after the two missed runs other sources get.

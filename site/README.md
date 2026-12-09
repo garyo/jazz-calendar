@@ -378,6 +378,14 @@ scraper stays the only publisher of the feed:
    `../data/regulars.yaml`. Its one-minute `jazzcal refresh` republishes
    when the revision has moved on from its last publish, so approvals go
    live within a minute or two (see the scraper README).
+6. Mail to the listings address comes to the Worker's `email` handler
+   through Cloudflare Email Routing (`src/worker-mail.ts`), which keeps the
+   raw message in R2 under `mail/` (never served) and a row in D1, turning
+   away messages over 4 MB or any once 100 wait. `/api/registry` counts
+   those waiting; the scraper lists them at `GET /api/mail`, reads one at
+   `GET /api/mail/:id` and reports what became of it at `POST
+   /api/mail/:id` (all with the publish token), queueing any gigs it finds
+   as submissions. An ignored message is deleted from R2.
 
 Submitters' names, emails and notes never leave D1 except through the admin
 API. Admin and submission responses are `Cache-Control: no-store`.

@@ -1,0 +1,34 @@
+# Newsletters and other mail the scraper reads gigs from, sent to
+# listings@bostonjazzcalendar.com (see scraper/src/jazzcal/mail.py). Mail from anyone else is
+# deleted unread, except the owner's forwards ($JAZZCAL_MAIL_FORWARDERS on the runner), which
+# are read as from their original sender when it's listed here.
+#
+#   id:        a short name
+#   senders:   From addresses, or @domain for any address there
+#   name:      who sends it, as the review page shows it
+#   presenter: credited on each gig, when the sender presents shows at others' venues
+#   venue:     the venue id its gigs are at when the email names none
+#   url:       the link each gig gets, in place of any in the email
+#   hints:     what the model should know about this sender's mail, to read it right
+#   private:   never shown to a model: its mail is deleted unread, forwarded or not
+
+- id: vivo
+  senders: [hello@vivoperformingarts.org]
+  name: Vivo Performing Arts
+  presenter: Vivo Performing Arts
+  url: https://www.vivoperformingarts.org/
+  hints: >-
+    Monthly and on-sale emails for a season of mostly classical music and dance, with some
+    jazz. Each show has its title, then its day, date, time and venue on one line, such as
+    "FRI FEB 12 8PM  BERKLEE PERFORMANCE CENTER", then the title again with a one-line
+    description. A show on several dates lists them on that line, comma-separated. "Free |
+    Neighborhood Arts" shows are free with an RSVP.
+  notes: >-
+    Vivo's terms forbid robots on its site and allow links only to its home page, so every
+    gig links there. Its permission requests went unanswered.
+
+- id: long-live-roxbury
+  senders: ["@longlivebeerworks.com"]
+  name: Long Live Roxbury
+  private: true
+  notes: Its site forbids AI bots, so no model reads its mail (see its source in sources.yaml).

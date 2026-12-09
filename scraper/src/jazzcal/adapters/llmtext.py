@@ -84,11 +84,11 @@ def scrape(source: Source, http: Http) -> list[ScrapedEvent]:
 
 def accept(listings: list[Listing], text: str, *, page_url: str, today: date) -> list[ScrapedEvent]:
     """The listings the page bears out, as events; the rest are logged and dropped."""
-    page = _norm(text)
+    page = norm(text)
     events = []
     for listing in listings:
-        if problem := _problem(listing, page, today):
-            log.info("llmtext: dropped %r on %s: %s", listing.title, listing.date, problem)
+        if why := problem(listing, page, today):
+            log.info("llmtext: dropped %r on %s: %s", listing.title, listing.date, why)
             continue
         start = to_local(
             datetime.combine(date.fromisoformat(listing.date), _hhmm(listing.start_time))
@@ -101,7 +101,7 @@ def accept(listings: list[Listing], text: str, *, page_url: str, today: date) ->
                 start=start,
                 end=end,
                 url=page_url,
-                artists=[n.strip() for n in listing.lineup if _norm(n) in page],
+                artists=[n.strip() for n in listing.lineup if norm(n) in page],
             )
         )
     if listings and not events:
@@ -111,14 +111,14 @@ def accept(listings: list[Listing], text: str, *, page_url: str, today: date) ->
     return events
 
 
-def _problem(listing: Listing, page: str, today: date) -> str | None:
+def problem(listing: Listing, page: str, today: date) -> str | None:
     """Why the page doesn't bear the listing out, or None when it does."""
     for name, quote in (
         ("title", listing.title),
         ("date_text", listing.date_text),
         ("time_text", listing.time_text),
     ):
-        if not _norm(quote) or _norm(quote) not in page:
+        if not norm(quote) or norm(quote) not in page:
             return f"{name} {quote!r} isn't on the page"
     try:
         day = date.fromisoformat(listing.date)
@@ -168,7 +168,7 @@ def _hhmm(value: str) -> time:
     return time.fromisoformat(value.strip())
 
 
-def _norm(text: str) -> str:
+def norm(text: str) -> str:
     """Text for comparing quotes with the page: one case, one kind of quote, dash and space."""
     text = text.translate(str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014", "''\"\"--"))
     return re.sub(r"\s+", " ", text).strip().casefold()

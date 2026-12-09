@@ -478,10 +478,14 @@ def _same_event(a: Candidate, b: Candidate) -> bool:
     any two may start a little apart; one source listing a show twice gives both the same
     start, where its early and late sets don't."""
     window = timedelta(0) if b.source.id in a.sources else SAME_EVENT_WINDOW
-    return (
-        abs(a.scraped.start - b.scraped.start) <= window
-        and fuzz.token_set_ratio(_norm(a.scraped.title), _norm(b.scraped.title)) >= SAME_TITLE_SCORE
+    return abs(a.scraped.start - b.scraped.start) <= window and same_title(
+        a.scraped.title, b.scraped.title
     )
+
+
+def same_title(a: str, b: str) -> bool:
+    """Whether two titles name one show, as listings on the same night may word it."""
+    return fuzz.token_set_ratio(_norm(a), _norm(b)) >= SAME_TITLE_SCORE
 
 
 def _norm(title: str) -> str:

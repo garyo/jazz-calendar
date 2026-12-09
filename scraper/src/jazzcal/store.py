@@ -52,6 +52,10 @@ create table if not exists reminder (
     name text primary key,
     sent text not null
 );
+create table if not exists mailed (  -- gigs queued from mail, so later mail doesn't repeat them
+    key text primary key,
+    queued text not null
+);
 """
 ADDED_COLUMNS = {
     "listing": {"event_id": "text"},
@@ -162,6 +166,16 @@ class Store:
         """When the reminder `name` was last sent."""
         row = self.db.execute("select sent from reminder where name = ?", (name,)).fetchone()
         return datetime.fromisoformat(row[0]) if row else None
+
+    def mailed(self, key: str) -> bool:
+        """Whether a gig was queued from mail before."""
+        return self.db.execute("select 1 from mailed where key = ?", (key,)).fetchone() is not None
+
+    def mark_mailed(self, key: str) -> None:
+        with self.db:
+            self.db.execute(
+                "insert or ignore into mailed (key, queued) values (?, ?)", (key, _now())
+            )
 
     def mark_reminded(self, name: str, when: datetime) -> None:
         with self.db:

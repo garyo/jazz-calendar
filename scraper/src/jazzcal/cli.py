@@ -1,6 +1,6 @@
 """Command line: `jazzcal run` does a full scrape, build and (with --publish) upload;
-`jazzcal refresh` republishes approved submissions when the site has changes, and `jazzcal
-requested` carries out a run asked for on the site's review page."""
+`jazzcal refresh` republishes approved submissions when the site has changes and reads any
+mail waiting, and `jazzcal requested` carries out a run asked for on the site's review page."""
 
 import argparse
 import json
@@ -12,12 +12,12 @@ from pathlib import Path
 import httpx
 from pydantic import ValidationError
 
-from jazzcal import evaluate, export, pipeline, runlock, site_registry, submit
+from jazzcal import evaluate, export, mail, pipeline, runlock, site_registry, submit
 from jazzcal.adapters import adapters
 from jazzcal.config import ROOT, TZ, VAR_DIR, Registry
 from jazzcal.http import Http
 from jazzcal.llm import Classifier, ClaudeClassifier
-from jazzcal.models import EventsFile, feed_schema
+from jazzcal.models import Event, EventsFile, feed_schema
 from jazzcal.site_registry import SiteRegistry
 from jazzcal.store import Store
 
@@ -82,6 +82,12 @@ def main() -> None:
         "submit", help="queue gigs from a JSON batch for review on /admin (see submit.py)"
     )
     queue.add_argument("batch", type=Path)
+    mailbox = commands.add_parser(
+        "mail", help="queue the gigs in mail to the listings address (see mail.py)"
+    )
+    mailbox.add_argument(
+        "--file", type=Path, help="show what a saved message (.eml) yields, queueing nothing"
+    )
     commands.add_parser("schema", help="write schema/events.schema.json")
     commands.add_parser("adapters", help="list the adapters and the options each takes")
 
@@ -126,6 +132,11 @@ def main() -> None:
         case "submit":
             if not submit.submit(args.batch):
                 raise SystemExit(1)
+        case "mail" if args.file:
+            _try_mail(args.file)
+        case "mail":
+            with runlock.held(LOCK):
+                _mail_reader().process()
         case "schema":
             schema = json.dumps(feed_schema(), indent=2)
             (ROOT / "schema" / "events.schema.json").write_text(schema + "\n")
@@ -168,6 +179,8 @@ def refresh(http: Http, classifier: Classifier | None, lookup: Classifier | None
     added = site_registry.sync(http, SITE_REGISTRY)
     if added is None or added.revision is None:
         return False
+    if added.mail:
+        _mail_reader().process()
     if added.run:
         logging.info("the site asked for a run: %s", added.run.kind)
         return True
@@ -243,6 +256,35 @@ def _last_generated() -> datetime | None:
         return EventsFile.model_validate_json((OUT_DIR / "events.json").read_text()).generated_at
     except (OSError, ValidationError):
         return None
+
+
+def _mail_reader() -> mail.Reader:
+    registry = _registry()
+    return mail.Reader(
+        registry, mail.load_mailers(registry), Store(DB), _listed(), mail.forwarders()
+    )
+
+
+def _try_mail(path: Path) -> None:
+    """Print the gigs a saved message would queue and the shows left out of them."""
+    message = mail.read(path.read_bytes())
+    outcome, mailer = _mail_reader().examine(message, message.sender)
+    print(f"from {message.sender}, read as {mailer.id if mailer else 'an unlisted sender'}")
+    if outcome is None:
+        print("private: deleted unread")
+        return
+    for gig in outcome.gigs:
+        print(json.dumps(gig, ensure_ascii=False))
+    for why in outcome.skipped:
+        print(f"left out {why}")
+
+
+def _listed() -> list[Event]:
+    """The events in the last feed built, to leave out of what mail would add."""
+    try:
+        return EventsFile.model_validate_json((OUT_DIR / "events.json").read_text()).events
+    except (OSError, ValidationError):
+        return []
 
 
 def _registry() -> Registry:

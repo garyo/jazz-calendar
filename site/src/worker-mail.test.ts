@@ -1,0 +1,179 @@
+import type { Database } from "bun:sqlite";
+import { beforeEach, describe, expect, test } from "bun:test";
+import worker, { type Env } from "./worker";
+import { senderOf } from "./worker-mail";
+import { fakeD1, freshDatabase } from "./worker-testing";
+
+const PUBLISH = "publish-token";
+const AUTH = { authorization: `Bearer ${PUBLISH}` };
+const RAW = [
+  "From: The Example Series <news@example.org>",
+  "Subject: Coming up in March",
+  "",
+  "The Fictional Quartet, Fri Mar 5 at 8pm.",
+].join("\r\n");
+
+let db: Database;
+let env: Env;
+let objects: Map<string, ArrayBuffer>;
+
+function fakeBucket(): R2Bucket {
+  return {
+    put: async (key: string, value: ArrayBuffer) => {
+      objects.set(key, value);
+    },
+    get: async (key: string) => {
+      const value = objects.get(key);
+      return value ? { body: new Response(value).body } : null;
+    },
+    delete: async (key: string) => {
+      objects.delete(key);
+    },
+  } as unknown as R2Bucket;
+}
+
+beforeEach(() => {
+  db = freshDatabase();
+  objects = new Map();
+  env = {
+    ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
+    DATA: fakeBucket(),
+    DB: fakeD1(db),
+    PUBLISH_TOKEN: PUBLISH,
+  };
+});
+
+const ctx = {
+  waitUntil: () => {},
+  passThroughOnException: () => {},
+} as unknown as ExecutionContext;
+
+/** Delivers a message as Email Routing would; returns why it was rejected, if it was. */
+async function deliver(
+  raw = RAW,
+  rawSize = raw.length,
+): Promise<string | null> {
+  let rejected: string | null = null;
+  const headers = new Headers();
+  for (const line of raw.split("\r\n\r\n")[0].split("\r\n")) {
+    const [name, ...value] = line.split(": ");
+    headers.set(name, value.join(": "));
+  }
+  const message = {
+    from: "bounce-123@mailer.example.net",
+    to: "listings@bostonjazzcalendar.com",
+    headers,
+    raw: new Response(raw).body,
+    rawSize,
+    setReject: (reason: string) => {
+      rejected = reason;
+    },
+  } as unknown as ForwardableEmailMessage;
+  await worker.email(message, env);
+  return rejected;
+}
+
+function call(path: string, init?: RequestInit): Promise<Response> {
+  return worker.fetch(
+    new Request(`https://bostonjazzcalendar.com${path}`, init),
+    env,
+    ctx,
+  );
+}
+
+async function waiting(): Promise<{ id: string; sender: string }[]> {
+  const res = await call("/api/mail", { headers: AUTH });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { mail: { id: string; sender: string }[] })
+    .mail;
+}
+
+function report(id: string, body: unknown): Promise<Response> {
+  return call(`/api/mail/${id}`, {
+    method: "POST",
+    headers: { ...AUTH, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("senderOf", () => {
+  test("takes the address from a From header", () => {
+    expect(senderOf("The Example Series <News@Example.org>")).toBe(
+      "news@example.org",
+    );
+    expect(senderOf("news@example.org")).toBe("news@example.org");
+    expect(senderOf("Nobody")).toBeNull();
+    expect(senderOf(null)).toBeNull();
+  });
+});
+
+describe("receiving mail", () => {
+  test("keeps the message and lists it under its From address", async () => {
+    expect(await deliver()).toBeNull();
+    const [message] = await waiting();
+    expect(message).toMatchObject({
+      sender: "news@example.org",
+      subject: "Coming up in March",
+    });
+    const raw = await call(`/api/mail/${message.id}`, { headers: AUTH });
+    expect(raw.headers.get("content-type")).toBe("message/rfc822");
+    expect(await raw.text()).toBe(RAW);
+  });
+
+  test("turns away a message that's too big", async () => {
+    expect(await deliver(RAW, 5 * 1024 * 1024)).toBe("Message too large");
+    expect(await waiting()).toEqual([]);
+  });
+
+  test("turns mail away once too much is waiting", async () => {
+    for (let i = 0; i < 100; i++) await deliver();
+    expect(await deliver()).toContain("Mailbox full");
+  });
+
+  test("counts what's waiting in the registry", async () => {
+    await deliver();
+    const res = await call("/api/registry", { headers: AUTH });
+    expect(((await res.json()) as { mail: number }).mail).toBe(1);
+  });
+});
+
+describe("the scraper's mail API", () => {
+  test("needs the publish token", async () => {
+    await deliver();
+    const [{ id }] = await waiting();
+    for (const path of ["/api/mail", `/api/mail/${id}`]) {
+      expect((await call(path)).status).toBe(401);
+    }
+  });
+
+  test("records what became of a message", async () => {
+    await deliver();
+    const [{ id }] = await waiting();
+    const res = await report(id, { status: "done", note: "queued 1 gig" });
+    expect(res.status).toBe(200);
+    expect(await waiting()).toEqual([]);
+    expect(db.query("SELECT status, note FROM mail").get()).toEqual({
+      status: "done",
+      note: "queued 1 gig",
+    });
+    // Kept, so it can be read again.
+    expect((await report(id, { status: "new" })).status).toBe(200);
+    expect(await waiting()).toHaveLength(1);
+  });
+
+  test("deletes an ignored message for good", async () => {
+    await deliver();
+    const [{ id }] = await waiting();
+    expect((await report(id, { status: "ignored" })).status).toBe(200);
+    expect(objects.size).toBe(0);
+    expect((await call(`/api/mail/${id}`, { headers: AUTH })).status).toBe(404);
+    expect((await report(id, { status: "new" })).status).toBe(404);
+  });
+
+  test("rejects an unknown status or id", async () => {
+    await deliver();
+    const [{ id }] = await waiting();
+    expect((await report(id, { status: "lost" })).status).toBe(400);
+    expect((await call("/api/mail/nope", { headers: AUTH })).status).toBe(404);
+  });
+});

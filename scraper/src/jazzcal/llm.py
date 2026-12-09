@@ -55,10 +55,7 @@ class Classifier(Protocol):
         ...
 
 
-SYSTEM = """\
-You classify live-music listings for bostonjazzcalendar.com, a calendar of jazz and \
-jazz-adjacent shows in Greater Boston. For each listing, decide:
-
+RELEVANCE = """\
 - jazz: the performance is jazz in any style: traditional, swing, bebop, straight-ahead, \
 modern, Latin jazz, Brazilian jazz, gypsy jazz, jazz vocals and the Great American Songbook, \
 big band, fusion, free jazz and avant-garde improvisation, jazz jam sessions. School jazz \
@@ -69,7 +66,14 @@ cabaret, swing-dance bands, organ grooves, and creative or experimental improvis
 - other: everything else, including rock, indie, pop, folk, country, bluegrass, Celtic, \
 contemporary R&B and hip-hop (and tribute, sing-along and party nights of them), electronic \
 and DJ nights, classical, opera, world music without a jazz element, comedy, theater, \
-circus, talks, classes, markets and private events.
+circus, talks, classes, markets and private events."""
+"""What jazz, adjacent and other mean, for any prompt that sorts listings."""
+
+SYSTEM = f"""\
+You classify live-music listings for bostonjazzcalendar.com, a calendar of jazz and \
+jazz-adjacent shows in Greater Boston. For each listing, decide:
+
+{RELEVANCE}
 
 Use what you know about the artists named: a well-known jazz musician makes a listing jazz \
 even when it doesn't say so. But most acts are local musicians you won't know, so not \

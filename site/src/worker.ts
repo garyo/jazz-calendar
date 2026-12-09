@@ -6,8 +6,9 @@
  * review.json for the review page. The
  * /calendar.ics feeds are built from events.json in worker-calendar.ts, gig
  * submissions and their review live in worker-submissions.ts, and the
- * hourly cron's stale-data check in worker-freshness.ts. The home page gets
- * the coming shows written into it (worker-page.ts).
+ * hourly cron's stale-data check in worker-freshness.ts, and mail to the
+ * listings address in worker-mail.ts. The home page gets the coming shows
+ * written into it (worker-page.ts).
  * Static assets never reach this code unless a run_worker_first path falls
  * through (see wrangler.toml).
  */
@@ -20,6 +21,7 @@ import {
   textResponse,
   unauthorized,
 } from "./worker-http";
+import { MAIL_PATH, receiveMail, routeMail } from "./worker-mail";
 import { PAGE_PATH, servePage } from "./worker-page";
 import { routeSubmissions, type SubmissionsEnv } from "./worker-submissions";
 
@@ -147,6 +149,9 @@ export default {
     if (pathname.startsWith(PUBLISH_PREFIX)) {
       return publish(request, env, pathname.slice(PUBLISH_PREFIX.length));
     }
+    if (pathname === MAIL_PATH || pathname.startsWith(`${MAIL_PATH}/`)) {
+      return routeMail(request, env, pathname.slice(MAIL_PATH.length));
+    }
     const submissions = routeSubmissions(request, env, url, ctx);
     if (submissions) return submissions;
     return env.ASSETS.fetch(request);
@@ -154,5 +159,9 @@ export default {
 
   async scheduled(controller, env, ctx): Promise<void> {
     ctx.waitUntil(checkFreshness(env, controller.scheduledTime));
+  },
+
+  async email(message, env): Promise<void> {
+    await receiveMail(message, env);
   },
 } satisfies ExportedHandler<Env>;
