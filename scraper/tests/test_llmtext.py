@@ -73,6 +73,15 @@ def test_accept_drops_what_it_cannot_check(bad: dict[str, object]) -> None:
     assert llmtext.accept([listing(**bad)], PAGE, page_url="https://x/", today=TODAY) == []
 
 
+def test_a_title_of_the_pages_words_passes_only_when_asked() -> None:
+    page = llmtext.norm(PAGE)
+    named = listing(title="Pat Doe and Sam Roe")  # the page names the act otherwise
+    assert llmtext.problem(named, page, TODAY) is not None
+    assert llmtext.problem(named, page, TODAY, title_words=True) is None
+    invented = listing(title="Pat Doe and Lee Invented")
+    assert "invented, lee" in str(llmtext.problem(invented, page, TODAY, title_words=True))
+
+
 def test_answers_are_cached_by_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
 

@@ -6,9 +6,6 @@
  *   GET  /api/admin/mailers       the senders and the latest mail (ADMIN_TOKEN)
  *   POST /api/admin/mailers       add one
  *   POST /api/admin/mailers/:id   {action: save|delete, ...fields}
- *   POST /api/admin/mail/:id      {action: again}: have the scraper read a
- *                                 message again, after its sender's hints
- *                                 change
  *
  * /api/registry serves the senders to the scraper.
  */
@@ -23,12 +20,10 @@ import {
 import { listedVenues, type VenuesEnv } from "./worker-venues";
 
 export const ADMIN_MAILERS_PATH = "/api/admin/mailers";
-export const ADMIN_MAIL_PATH = "/api/admin/mail";
 
 const COLUMNS =
   "id, name, senders, presenter, venue, url, hints, private, notes";
 const SHOWN_MAIL = 30;
-const ID = /^[0-9a-f-]{36}$/;
 
 /** The statement that lists the mailers, by name. */
 export function selectMailers(db: D1Database): D1PreparedStatement {
@@ -138,27 +133,4 @@ export async function adminMailers(
   const body = await readBody(request);
   if (body instanceof Response) return body;
   return all ? add(env, body) : change(env, rest.slice(1), body);
-}
-
-/** An admin request to read a message again; `rest` follows the path. */
-export async function adminMail(
-  request: Request,
-  env: VenuesEnv,
-  rest: string,
-): Promise<Response> {
-  if (request.method !== "POST") return methodNotAllowed("POST");
-  const id = rest.slice(1);
-  const body = await readBody(request);
-  if (body instanceof Response) return body;
-  if (!ID.test(id) || body.action !== "again") {
-    return jsonResponse(400, { error: "action must be again" });
-  }
-  const row = await env.DB.prepare(
-    `UPDATE mail SET status = 'new', handled = NULL, note = NULL
-     WHERE id = ? AND status IN ('done', 'failed') RETURNING *`,
-  )
-    .bind(id)
-    .first();
-  if (!row) return jsonResponse(404, { error: "No message to read again." });
-  return jsonResponse(200, { mail: row });
 }

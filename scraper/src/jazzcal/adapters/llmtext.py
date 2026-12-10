@@ -111,14 +111,24 @@ def accept(listings: list[Listing], text: str, *, page_url: str, today: date) ->
     return events
 
 
-def problem(listing: Listing, page: str, today: date) -> str | None:
-    """Why the page doesn't bear the listing out, or None when it does."""
+TITLE_JOINERS = {"and", "with", "featuring", "feat", "the", "duo", "trio", "quartet", "quintet"}
+"""Words a title made of performers' names may add to the page's."""
+
+
+def problem(listing: Listing, page: str, today: date, *, title_words: bool = False) -> str | None:
+    """Why the page doesn't bear the listing out, or None when it does. With `title_words`,
+    the title need only be made of the page's words, for text that gives a show no title."""
     for name, quote in (
         ("title", listing.title),
         ("date_text", listing.date_text),
         ("time_text", listing.time_text),
     ):
-        if not norm(quote) or norm(quote) not in page:
+        if name == "title" and title_words:
+            words = re.findall(r"\w+", norm(quote))
+            missing = set(words) - set(re.findall(r"\w+", page)) - TITLE_JOINERS
+            if not words or missing:
+                return f"title {quote!r} has words not on the page: {', '.join(sorted(missing))}"
+        elif not norm(quote) or norm(quote) not in page:
             return f"{name} {quote!r} isn't on the page"
     try:
         day = date.fromisoformat(listing.date)

@@ -55,7 +55,9 @@ that runs several. Leave out anything without a start time, shows the email look
 and things that aren't performances (sales, memberships, classes).
 
 For each listing:
-- title: the act's or event's name exactly as the email writes it.
+- title: the act's or event's name exactly as the email writes it. When the email gives a \
+show no name, as a musician's note to friends often doesn't, use the main performers' names \
+as the email writes them, e.g. "Ann Example and Bo Sample".
 - date: YYYY-MM-DD. The email may omit the year: use today's date to pick the right one.
 - start_time and end_time: 24-hour HH:MM. end_time only when the email states it.
 - date_text and time_text: the exact words in the email that give the date and the time, \
@@ -176,7 +178,7 @@ def gigs(
         label = _label(listing.title, listing.date)
         if listing.relevance == "other":
             continue
-        if why := problem(listing, page, today):
+        if why := problem(listing, page, today, title_words=True):
             outcome.skipped.append(f"{label}: {why}")
             continue
         if date.fromisoformat(listing.date) < today:
@@ -277,18 +279,21 @@ class Reader:
             resp.raise_for_status()
             waiting = TypeAdapter(list[_Waiting]).validate_python(resp.json()["mail"])
             for message in waiting:
+                report: dict[str, str] = {}
                 try:
-                    status, note = self._handle(message, box, site)
+                    status, note = self._handle(message, box, site, report)
                 except Exception as e:  # one bad message mustn't hold up the rest
                     log.exception("mail %s from %s failed", message.id, message.sender)
                     status, note = "failed", f"{type(e).__name__}: {e}"
                 log.info("mail %r from %s: %s, %s", message.subject, message.sender, status, note)
-                report = {"status": status, "note": note}
+                report |= {"status": status, "note": note}
                 box.post(f"{MAIL_PATH}/{message.id}", json=report).raise_for_status()
 
     def _handle(
-        self, message: _Waiting, box: httpx.Client, site: httpx.Client
+        self, message: _Waiting, box: httpx.Client, site: httpx.Client, report: dict[str, str]
     ) -> tuple[Literal["done", "ignored"], str]:
+        """Queues the message's gigs; the text the model read goes in `report`, for the
+        Mail tab to show."""
         # The site keeps only a mailer's mail or the owner's.
         mailer = self.sender(message.sender)
         if mailer and mailer.private:
@@ -299,6 +304,7 @@ class Reader:
         outcome, mailer = self.examine(mail, message.sender)
         if outcome is None:
             return "ignored", f"forwarded from {mailer.name if mailer else '?'}, which is private"
+        report["text"] = mail.text
         queued = []
         for gig in outcome.gigs:
             label, key = _label(gig["title"], gig["date"]), mailed_key(gig)

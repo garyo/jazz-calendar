@@ -275,6 +275,7 @@ def test_process_queues_a_newsletters_gigs_once(tmp_path: Path) -> None:
     assert site.reports["a"] == {
         "status": "done",
         "note": "queued 1: The Fictional Quartet (2027-02-12)",
+        "text": mail.read(message()).text,  # for the Mail tab to show
     }
     [(_, hints)] = model.asked
     assert hints == "One show per block."
@@ -323,6 +324,7 @@ def test_process_never_shows_a_model_private_mail(tmp_path: Path) -> None:
         "forward": "ignored",
     }
     assert "A Private Room" in site.reports["forward"]["note"]
+    assert "text" not in site.reports["forward"]
     assert model.asked == []
 
 

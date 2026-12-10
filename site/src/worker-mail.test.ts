@@ -6,12 +6,13 @@ import { fakeD1, freshDatabase } from "./worker-testing";
 
 const PUBLISH = "publish-token";
 const AUTH = { authorization: `Bearer ${PUBLISH}` };
+const ADMIN = { authorization: "Bearer admin-token" };
 const OWNER = "owner@example.net";
 
-function rawFrom(from: string): string {
+function rawFrom(from: string, subject = "Coming up in March"): string {
   return [
     `From: ${from}`,
-    "Subject: Coming up in March",
+    `Subject: ${subject}`,
     "",
     "The Fictional Quartet, Fri Mar 5 at 8pm.",
   ].join("\r\n");
@@ -21,20 +22,25 @@ const RAW = rawFrom("The Example Series <News@example.org>");
 
 let db: Database;
 let env: Env;
-let objects: Map<string, ArrayBuffer>;
+let objects: Map<string, ArrayBuffer | string>;
 let forwarded: string[];
 
 function fakeBucket(): R2Bucket {
   return {
-    put: async (key: string, value: ArrayBuffer) => {
+    put: async (key: string, value: ArrayBuffer | string) => {
       objects.set(key, value);
     },
     get: async (key: string) => {
       const value = objects.get(key);
-      return value ? { body: new Response(value).body } : null;
+      return value
+        ? {
+            body: new Response(value).body,
+            text: () => new Response(value).text(),
+          }
+        : null;
     },
-    delete: async (key: string) => {
-      objects.delete(key);
+    delete: async (keys: string | string[]) => {
+      for (const key of [keys].flat()) objects.delete(key);
     },
   } as unknown as R2Bucket;
 }
@@ -48,6 +54,7 @@ beforeEach(() => {
     DATA: fakeBucket(),
     DB: fakeD1(db),
     PUBLISH_TOKEN: PUBLISH,
+    ADMIN_TOKEN: "admin-token",
     MAIL_OWNER: OWNER,
   };
   const add = db.prepare(
@@ -152,6 +159,14 @@ describe("receiving mail", () => {
     expect(objects.size).toBe(0);
   });
 
+  test("keeps a listed sender's confirmation request and passes it on too", async () => {
+    await deliver(rawFrom("news@example.org", "Please Confirm Subscription"));
+    expect(await waiting()).toHaveLength(1);
+    expect(forwarded).toEqual([OWNER]);
+    await deliver(); // an ordinary newsletter isn't passed on
+    expect(forwarded).toEqual([OWNER]);
+  });
+
   test("drops other mail when no owner is set", async () => {
     env.MAIL_OWNER = undefined;
     expect(await deliver(rawFrom("stranger@example.com"))).toBeNull();
@@ -198,6 +213,24 @@ describe("the scraper's mail API", () => {
     // Kept, so it can be read again.
     expect((await report(id, { status: "new" })).status).toBe(200);
     expect(await waiting()).toHaveLength(1);
+  });
+
+  test("keeps the text the model read, for the Mail tab", async () => {
+    await deliver();
+    const [{ id }] = await waiting();
+    const shown = () =>
+      call(`/api/admin/mail/${id}`, { headers: ADMIN }).then((r) => r.json());
+    expect(await shown()).toEqual({ text: null });
+    await report(id, { status: "done", note: "queued nothing", text: "Hi!" });
+    expect(await shown()).toEqual({ text: "Hi!" });
+    const original = await call(`/api/admin/mail/${id}/original`, {
+      headers: ADMIN,
+    });
+    expect(original.headers.get("content-type")).toBe("message/rfc822");
+    expect(await original.text()).toBe(RAW);
+    expect(
+      (await call(`/api/admin/mail/${id}`, { headers: AUTH })).status,
+    ).toBe(401);
   });
 
   test("deletes an ignored message for good", async () => {

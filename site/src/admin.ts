@@ -164,6 +164,7 @@ interface ApiResult {
     runs?: Run[];
     mailers?: Mailer[];
     mail?: MailMessage[];
+    text?: string | null;
   };
 }
 
@@ -811,7 +812,7 @@ function renderMailer(m: Mailer | null): HTMLLIElement {
       : h(
           "p",
           { class: "form-hint" },
-          "Subscribe newsletters@bostonjazzcalendar.com first: until its sender is added here, its mail (and the list’s confirmation request) comes to you.",
+          "Until a sender is added here, its mail comes to you. Once it is, the scraper reads it, but anything asking you to confirm a subscription still comes to you as well.",
         ),
     h(
       "div",
@@ -876,10 +877,50 @@ const MAIL_STATUSES: Record<MailMessage["status"], string> = {
   failed: "Failed",
 };
 
+/** Saves a kept message's original, as the API sends it only with the token. */
+async function saveOriginal(
+  m: MailMessage,
+  outcome: HTMLElement,
+): Promise<void> {
+  const response = await fetch(`${MAIL_API}/${m.id}/original`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    outcome.textContent = "Couldn’t get the original.";
+    return;
+  }
+  const link = h("a", {
+    href: URL.createObjectURL(await response.blob()),
+    download: `${m.subject || m.id}.eml`,
+  });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 /** A card for a message to the newsletters address and what became of it. */
 function renderMail(m: MailMessage): HTMLLIElement {
   const outcome = h("p", { class: "submit-status", role: "status" });
+  const text = h("pre", { class: "mail-text", hidden: "" });
   const again = m.status === "done" || m.status === "failed";
+  const kept = m.status !== "ignored";
+  const show = h("button", { type: "button", class: "button" }, "Show text");
+  show.addEventListener("click", async () => {
+    if (!text.hidden) {
+      text.hidden = true;
+      show.textContent = "Show text";
+      return;
+    }
+    const shown = (await api(`${MAIL_API}/${m.id}`)).body.text;
+    text.textContent = shown ?? "The scraper hasn’t read it yet.";
+    text.hidden = false;
+    show.textContent = "Hide text";
+  });
+  const original = h(
+    "button",
+    { type: "button", class: "button" },
+    "Save original",
+  );
+  original.addEventListener("click", () => void saveOriginal(m, outcome));
   const form = h(
     "form",
     { novalidate: "" },
@@ -895,14 +936,17 @@ function renderMail(m: MailMessage): HTMLLIElement {
       MAIL_STATUSES[m.status],
       m.note ? `: ${m.note}` : ".",
     ),
-    again
+    kept
       ? h(
           "div",
           { class: "review-actions" },
-          button("Read again", "again"),
+          again ? button("Read again", "again") : null,
+          show,
+          original,
           outcome,
         )
       : null,
+    text,
   );
   form.addEventListener("submit", (event) => {
     event.preventDefault();

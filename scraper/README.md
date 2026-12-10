@@ -172,12 +172,14 @@ from its original sender when that's listed. Mail from or forwarded from a *priv
 never shown to a model. A model (`mail.MODEL`) lists the shows the email announces; a show is
 kept only when the email bears out its title, date and time, as with `llmtext`, and only the
 jazz and adjacent ones still to come, not in the feed and not queued from earlier mail, are
-queued for review on /admin (with `JAZZCAL_SUBMIT_TOKEN`). The Mail tab shows what came of
-each message.
+queued for review on /admin (with `JAZZCAL_SUBMIT_TOKEN`). When an email gives a show no
+title, as a musician's note often doesn't, the title need only be made of the email's words.
+The Mail tab shows what came of each message and the text the model read.
 
-To teach it a new newsletter, subscribe the address, then add the sender on the Mail tab with
-hints on how its mail is laid out; `jazzcal mail --file saved.eml` shows what a saved copy
-would yield, queueing nothing, and the Mail tab's Read again tries a message once more.
+To teach it a new newsletter, add the sender on the Mail tab with hints on how its mail is laid
+out and subscribe the address; a request to confirm the subscription still comes to the owner.
+Save a message's original from the Mail tab and `jazzcal mail --file saved.eml` shows what it
+would yield, queueing nothing; the Mail tab's Read again tries a message once more.
 
 The `submissions` source is `exact`: it lists exactly what's approved, so a gig it stops listing
 leaves the feed at once, rather than after the two missed runs other sources get.

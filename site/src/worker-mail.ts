@@ -5,13 +5,25 @@
  * (MAIL_OWNER, a secret), is kept for the scraper: the raw message in R2 and
  * a row in D1 (schema in ../migrations). The rest, a private sender's
  * included, goes on to the owner, so a list's confirmation request reaches
- * them. The scraper queues the gigs it finds as submissions:
+ * them. A kept message that looks like a list's request to confirm a
+ * subscription goes on to the owner as well, so it isn't lost to the scraper
+ * when the sender is listed before the owner subscribes. The scraper queues
+ * the gigs it finds as submissions:
  *
  *   GET  /api/mail       the messages waiting, oldest first (PUBLISH_TOKEN)
  *   GET  /api/mail/:id   one raw message
- *   POST /api/mail/:id   {status: done|ignored|failed|new, note?}: what
- *                        became of it. Ignored deletes the message for good;
- *                        new has the scraper read it again.
+ *   POST /api/mail/:id   {status: done|ignored|failed|new, note?, text?}:
+ *                        what became of it, and the text the model read.
+ *                        Ignored deletes the message for good; new has the
+ *                        scraper read it again.
+ *
+ * The Mail tab reads a message too (ADMIN_TOKEN):
+ *
+ *   GET  /api/admin/mail/:id           {text}: what the model read, or null
+ *   GET  /api/admin/mail/:id/original  the raw message, to save as .eml
+ *   POST /api/admin/mail/:id           {action: again}: have the scraper read
+ *                                      it again, after its sender's hints
+ *                                      change
  *
  * /api/registry counts the messages waiting, so the scraper's one-minute
  * refresh notices new mail.
@@ -28,6 +40,7 @@ import {
 import { storedMailers } from "./worker-mailers";
 
 export const MAIL_PATH = "/api/mail";
+export const ADMIN_MAIL_PATH = "/api/admin/mail";
 
 const MAX_SIZE = 4 * 1024 * 1024;
 /** Past this many unread, mail is turned away, so a flood can't pile up. */
@@ -35,6 +48,9 @@ const MAX_WAITING = 100;
 const SHOWN = 20;
 const MAX_SUBJECT = 300;
 const MAX_NOTE = 500;
+const MAX_TEXT = 200_000;
+/** Subjects of lists' requests to confirm a subscription, and their welcomes. */
+const CONFIRMATION = /confirm|verif|activat|opt[- ]?in|subscription|welcome/i;
 const ID = /^[0-9a-f-]{36}$/;
 const STATUSES = ["new", "done", "ignored", "failed"] as const;
 
@@ -53,6 +69,10 @@ export function selectWaitingMail(db: D1Database): D1PreparedStatement {
 
 function rawKey(id: string): string {
   return `mail/${id}.eml`;
+}
+
+function textKey(id: string): string {
+  return `mail/${id}.txt`;
 }
 
 /** The address in a From header: the one in angle brackets, or the whole. */
@@ -102,6 +122,13 @@ export async function receiveMail(
   )
     .bind(id, new Date().toISOString(), sender, subject)
     .run();
+  if (owner && sender !== owner && CONFIRMATION.test(subject)) {
+    try {
+      await message.forward(owner);
+    } catch (error) {
+      console.error("couldn't pass a confirmation on to the owner", error);
+    }
+  }
 }
 
 async function report(
@@ -127,7 +154,13 @@ async function report(
     .bind(status, handled, note, id)
     .first();
   if (!row) return jsonResponse(404, { error: `No message ${id} to update.` });
-  if (status === "ignored") await env.DATA.delete(rawKey(id));
+  if (status === "ignored") {
+    await env.DATA.delete([rawKey(id), textKey(id)]);
+  } else if (typeof body.text === "string") {
+    await env.DATA.put(textKey(id), body.text.slice(0, MAX_TEXT), {
+      httpMetadata: { contentType: "text/plain; charset=utf-8" },
+    });
+  }
   return jsonResponse(200, { mail: row });
 }
 
@@ -157,4 +190,44 @@ export async function routeMail(
   return new Response(object.body, {
     headers: { "content-type": "message/rfc822" },
   });
+}
+
+/** A Mail tab request for one message, already authorized; `rest` follows the path. */
+export async function adminMail(
+  request: Request,
+  env: MailEnv,
+  rest: string,
+): Promise<Response> {
+  const [id, part] = rest.slice(1).split("/");
+  if (!ID.test(id) || (part !== undefined && part !== "original")) {
+    return jsonResponse(404, { error: "Not found." });
+  }
+  if (request.method === "GET") {
+    if (part) {
+      const object = await env.DATA.get(rawKey(id));
+      if (!object) return jsonResponse(404, { error: "Not kept." });
+      return new Response(object.body, {
+        headers: {
+          "content-type": "message/rfc822",
+          "content-disposition": `attachment; filename="${id}.eml"`,
+        },
+      });
+    }
+    const text = await env.DATA.get(textKey(id));
+    return jsonResponse(200, { text: text ? await text.text() : null });
+  }
+  if (request.method !== "POST" || part) return methodNotAllowed("GET, POST");
+  const body = await readBody(request);
+  if (body instanceof Response) return body;
+  if (body.action !== "again") {
+    return jsonResponse(400, { error: "action must be again" });
+  }
+  const row = await env.DB.prepare(
+    `UPDATE mail SET status = 'new', handled = NULL, note = NULL
+     WHERE id = ? AND status IN ('done', 'failed') RETURNING *`,
+  )
+    .bind(id)
+    .first();
+  if (!row) return jsonResponse(404, { error: "No message to read again." });
+  return jsonResponse(200, { mail: row });
 }

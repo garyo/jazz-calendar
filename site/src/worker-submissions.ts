@@ -45,11 +45,9 @@ import {
   readBody,
   unauthorized,
 } from "./worker-http";
-import { selectWaitingMail } from "./worker-mail";
+import { ADMIN_MAIL_PATH, adminMail, selectWaitingMail } from "./worker-mail";
 import {
-  ADMIN_MAIL_PATH,
   ADMIN_MAILERS_PATH,
-  adminMail,
   adminMailers,
   mailerOf,
   selectMailers,
