@@ -62,6 +62,10 @@ export const MAX_LENGTH = {
   notes: 1000,
   editor_note: 1000,
   note: 1000,
+  mailer_id: 40,
+  mailer_name: 100,
+  senders: 500,
+  hints: 2000,
 } as const;
 
 type TextField = keyof typeof MAX_LENGTH;
@@ -397,6 +401,100 @@ function result<T>(fields: Reader, value: T): Validated<T> {
   return Object.keys(fields.errors).length > 0
     ? { ok: false, errors: fields.errors }
     : { ok: true, value };
+}
+
+/**
+ * A sender whose mail the scraper reads gigs from (worker-mailers.ts):
+ * `Mailer` in the scraper's site_registry.py reads the same fields.
+ */
+export interface Mailer {
+  /** A short slug, e.g. "vivo". */
+  id: string;
+  name: string;
+  /** From addresses, or "@domain" for any address there; lowercase. */
+  senders: string[];
+  /** Credited on each gig, when the sender presents shows at others' venues. */
+  presenter: string | null;
+  /** The venue its gigs are at when an email names none. */
+  venue: string | null;
+  /** The link every gig gets, in place of any in the email. */
+  url: string | null;
+  /** What the model should know about this sender's mail. */
+  hints: string | null;
+  /** Never shown to a model: its mail goes to the owner instead. */
+  private: boolean;
+  notes: string | null;
+}
+
+/** A message to the newsletters address, as the Mail tab lists it. */
+export interface MailMessage {
+  id: string;
+  received: string;
+  sender: string;
+  subject: string;
+  status: "new" | "done" | "ignored" | "failed";
+  handled: string | null;
+  /** What the scraper made of it. */
+  note: string | null;
+}
+
+const SENDER = /^(@[^\s@]+\.[^\s@]+|[^\s@]+@[^\s@]+\.[^\s@]+)$/;
+
+/** Whether an address is one of the mailer's senders. */
+export function sends(
+  mailer: Pick<Mailer, "senders">,
+  address: string,
+): boolean {
+  const lower = address.toLowerCase();
+  return mailer.senders.some((s) =>
+    s.startsWith("@") ? lower.endsWith(s) : lower === s,
+  );
+}
+
+/**
+ * Validates a mailer from the review page: its senders as one text field,
+ * separated by commas or spaces. `taken` holds the other mailers' ids.
+ */
+export function validateMailer(
+  input: unknown,
+  ctx: { taken: ReadonlySet<string>; venues: ReadonlySet<string> },
+): Validated<Mailer> {
+  if (!isRecord(input)) return { ok: false, errors: { form: "Bad request." } };
+  const fields = new Reader(input);
+  let id = fields.text("mailer_id", true);
+  if (id && !VENUE_ID.test(id)) {
+    id = fields.fail(
+      "mailer_id",
+      "Lowercase letters, digits and hyphens, like “example-series”.",
+    );
+  } else if (id && ctx.taken.has(id)) {
+    id = fields.fail("mailer_id", "Another sender has this id.");
+  }
+  const senders = (fields.text("senders", true) ?? "")
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  if (senders.some((s) => !SENDER.test(s))) {
+    fields.fail(
+      "senders",
+      "Addresses like news@example.org, or @example.org for a whole domain.",
+    );
+  }
+  const venue = fields.raw("venue");
+  if (venue && !ctx.venues.has(venue)) {
+    fields.fail("venue", "Choose a venue from the list.");
+  }
+  return result(fields, {
+    id: id ?? "",
+    name: fields.text("mailer_name", true) ?? "",
+    senders,
+    presenter: fields.text("presenter"),
+    venue,
+    url: fields.url("url", false),
+    hints: fields.text("hints", false, true),
+    private: fields.flag("private"),
+    notes: fields.text("notes", false, true),
+  });
 }
 
 /** Validates a submission from the public form. */

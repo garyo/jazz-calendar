@@ -10,11 +10,13 @@
  *   GET  /api/registry                   approved regulars, added venues,
  *                                        hidden listings, rulings, the
  *                                        feed's revision, the next run
- *                                        asked for and the count of mail
- *                                        waiting, for the scraper
+ *                                        asked for, the count of mail
+ *                                        waiting and the mailers, for the
+ *                                        scraper
  *                                        (PUBLISH_TOKEN)
  *
- * The admin venue routes are in worker-venues.ts, the hidden listings' in
+ * The admin venue routes are in worker-venues.ts, the mailers' in
+ * worker-mailers.ts, the hidden listings' in
  * worker-hidden.ts, the rulings' in worker-rulings.ts, the runs' in
  * worker-runs.ts. Submitters' names,
  * emails and notes leave D1 only through the admin API. A new submission pings the
@@ -44,6 +46,14 @@ import {
   unauthorized,
 } from "./worker-http";
 import { selectWaitingMail } from "./worker-mail";
+import {
+  ADMIN_MAIL_PATH,
+  ADMIN_MAILERS_PATH,
+  adminMail,
+  adminMailers,
+  mailerOf,
+  selectMailers,
+} from "./worker-mailers";
 import { type NotifyEnv, notify } from "./worker-notify";
 import { bumpRevision, readRevision } from "./worker-revision";
 import {
@@ -277,7 +287,7 @@ async function registry(
   if (!(await hasBearer(request, env.PUBLISH_TOKEN))) {
     return unauthorized("publish");
   }
-  const [revision, venues, regulars, hidden, rulings, run, mail] =
+  const [revision, venues, regulars, hidden, rulings, run, mail, mailers] =
     await env.DB.batch<Row>([
       readRevision(env.DB),
       selectVenues(env),
@@ -290,6 +300,7 @@ async function registry(
       selectRulings(env.DB),
       selectQueuedRun(env.DB),
       selectWaitingMail(env.DB),
+      selectMailers(env.DB),
     ]);
   return jsonResponse(200, {
     revision: revision.results[0].n,
@@ -299,6 +310,7 @@ async function registry(
     rulings: rulings.results,
     run: run.results[0] ?? null,
     mail: mail.results[0].n,
+    mailers: mailers.results.map(mailerOf),
   });
 }
 
@@ -439,6 +451,16 @@ async function admin(
   if (pathname === ADMIN_REVIEW_PATH || pathname === ADMIN_RULINGS_PATH) {
     return adminRulings(request, env, pathname);
   }
+  if (under(pathname, ADMIN_MAILERS_PATH)) {
+    return adminMailers(
+      request,
+      env,
+      pathname.slice(ADMIN_MAILERS_PATH.length),
+    );
+  }
+  if (under(pathname, ADMIN_MAIL_PATH)) {
+    return adminMail(request, env, pathname.slice(ADMIN_MAIL_PATH.length));
+  }
   if (pathname.startsWith(ADMIN_VENUES_PATH)) {
     return adminVenues(request, env, pathname.slice(ADMIN_VENUES_PATH.length));
   }
@@ -484,6 +506,8 @@ export function routeSubmissions(
       ADMIN_REVIEW_PATH,
       ADMIN_RULINGS_PATH,
       ADMIN_RUNS_PATH,
+      ADMIN_MAILERS_PATH,
+      ADMIN_MAIL_PATH,
     ].some((p) => under(pathname, p))
   ) {
     return admin(request, env, url);

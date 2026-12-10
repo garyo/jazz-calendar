@@ -29,6 +29,8 @@ export interface Env extends SubmissionsEnv {
   ASSETS: Fetcher;
   /** Bearer token for the publish API (`wrangler secret put PUBLISH_TOKEN`). */
   PUBLISH_TOKEN?: string;
+  /** The owner's address, for mail to the newsletters address (worker-mail.ts). */
+  MAIL_OWNER?: string;
 }
 
 /**

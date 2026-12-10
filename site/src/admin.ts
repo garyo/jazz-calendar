@@ -17,6 +17,8 @@ import type { Run } from "./runs";
 import {
   type FieldErrors,
   type Hidden,
+  type Mailer,
+  type MailMessage,
   OTHER_VENUE,
   type ReviewAct,
   type Ruled,
@@ -51,6 +53,8 @@ const HIDDEN_API = "/api/admin/hidden";
 const REVIEW_API = "/api/admin/review";
 const RULINGS_API = "/api/admin/rulings";
 const RUNS_API = "/api/admin/runs";
+const MAILERS_API = "/api/admin/mailers";
+const MAIL_API = "/api/admin/mail";
 /** How often the Runs tab checks on a run that's waiting or running. */
 const RUN_POLL_MS = 15_000;
 /** A regular not confirmed for this many days is due a check. */
@@ -115,7 +119,7 @@ let listings: { events: CalendarEvent[]; regulars: Regular[] } = {
   events: [],
   regulars: [],
 };
-const PAGES = ["acts", "venues", "hidden", "runs"] as const;
+const PAGES = ["acts", "venues", "hidden", "runs", "mail"] as const;
 let tab: Status | (typeof PAGES)[number] = "pending";
 
 function readToken(): string {
@@ -158,6 +162,8 @@ interface ApiResult {
     acts?: ReviewAct[];
     rulings?: Ruling[];
     runs?: Run[];
+    mailers?: Mailer[];
+    mail?: MailMessage[];
   };
 }
 
@@ -756,6 +762,161 @@ function renderHidden(entry: Hidden | null): HTMLLIElement {
   return h("li", { class: "review-card" }, form);
 }
 
+const MAILER_FIELDS = [
+  "mailer_id",
+  "mailer_name",
+  "senders",
+  "presenter",
+  "venue",
+  "url",
+  "hints",
+  "notes",
+];
+
+function textarea(
+  name: string,
+  value: string | null | undefined,
+  rows = 3,
+): HTMLElement {
+  const el = h("textarea", { name, rows: String(rows) });
+  el.value = value ?? "";
+  return el;
+}
+
+/** A card for a sender whose mail is read, or for adding one when `m` is null. */
+function renderMailer(m: Mailer | null): HTMLLIElement {
+  const outcome = h("p", { class: "submit-status", role: "status" });
+  const id = input("mailer_id", m?.id);
+  id.readOnly = m !== null;
+  const venue = h(
+    "select",
+    { name: "venue" },
+    h("option", { value: "" }, "None: each email says"),
+    ...venueOptions(venues.values()),
+  );
+  venue.value = m?.venue ?? "";
+  const secret = h("input", { type: "checkbox", name: "private" });
+  secret.checked = m?.private ?? false;
+  const form = h(
+    "form",
+    { novalidate: "" },
+    h(
+      "p",
+      { class: "review-when" },
+      h("strong", {}, m ? m.name : "Add a sender"),
+      m ? ` · ${m.senders.join(", ")}` : "",
+    ),
+    m
+      ? null
+      : h(
+          "p",
+          { class: "form-hint" },
+          "Subscribe newsletters@bostonjazzcalendar.com first: until its sender is added here, its mail (and the list’s confirmation request) comes to you.",
+        ),
+    h(
+      "div",
+      { class: "review-fields" },
+      field("Name", input("mailer_name", m?.name), true),
+      field("Id", id),
+      field(
+        "Sends from: addresses, or @domain",
+        input("senders", m?.senders.join(", ")),
+        true,
+      ),
+      field("Presenter to credit", input("presenter", m?.presenter)),
+      field("Venue, when an email names none", venue),
+      field("Link every gig gets", input("url", m?.url, "url"), true),
+      field("Hints for reading its mail", textarea("hints", m?.hints), true),
+      field("Notes", textarea("notes", m?.notes, 2), true),
+      h(
+        "label",
+        { class: "form-check form-field-wide" },
+        secret,
+        "Private: no model reads its mail, even forwarded; it comes to you",
+      ),
+    ),
+    h(
+      "div",
+      { class: "review-actions" },
+      ...(m
+        ? [button("Save", "save", true), button("Delete", "delete")]
+        : [button("Add", "add", true)]),
+      outcome,
+    ),
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const action = (event.submitter as HTMLButtonElement | null)?.value;
+    const text = texts(new FormData(form), MAILER_FIELDS);
+    const fields = { ...text, private: secret.checked };
+    const name = text.mailer_name || m?.name;
+    if (!m) {
+      void send(form, outcome, MAILERS_API, fields, () => `Added ${name}.`);
+    } else if (action === "save" || action === "delete") {
+      const done = action === "save" ? "Saved" : "Deleted";
+      void send(
+        form,
+        outcome,
+        `${MAILERS_API}/${encodeURIComponent(m.id)}`,
+        { action, ...fields },
+        () => `${done} ${name}.`,
+        action === "delete",
+      );
+    }
+  });
+  return m
+    ? card(form, m.name, m.id, m.senders.join(" "), m.presenter)
+    : h("li", { class: "review-card" }, form);
+}
+
+const MAIL_STATUSES: Record<MailMessage["status"], string> = {
+  new: "Waiting for the scraper",
+  done: "Read",
+  ignored: "Not read",
+  failed: "Failed",
+};
+
+/** A card for a message to the newsletters address and what became of it. */
+function renderMail(m: MailMessage): HTMLLIElement {
+  const outcome = h("p", { class: "submit-status", role: "status" });
+  const again = m.status === "done" || m.status === "failed";
+  const form = h(
+    "form",
+    { novalidate: "" },
+    h(
+      "p",
+      { class: "review-when" },
+      h("strong", {}, m.subject || "(no subject)"),
+      ` · ${m.sender} · ${stamp(m.received)}`,
+    ),
+    h(
+      "p",
+      { class: "form-hint" },
+      MAIL_STATUSES[m.status],
+      m.note ? `: ${m.note}` : ".",
+    ),
+    again
+      ? h(
+          "div",
+          { class: "review-actions" },
+          button("Read again", "again"),
+          outcome,
+        )
+      : null,
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void send(
+      form,
+      outcome,
+      `${MAIL_API}/${m.id}`,
+      { action: "again" },
+      () => "The scraper will read it again within a minute or two.",
+    );
+  });
+  return card(form, m.subject, m.sender, m.note);
+}
+
 const VERDICTS: Record<Ruled | "unknown", string> = {
   jazz: "Jazz",
   adjacent: "Jazz-adjacent",
@@ -1103,6 +1264,18 @@ async function tabCards(): Promise<[HTMLLIElement[], string]> {
     ];
   }
   if (tab === "runs") return runCards();
+  if (tab === "mail") {
+    const { mailers = [], mail = [] } = (await api(MAILERS_API)).body;
+    return [
+      [
+        renderMailer(null),
+        ...mailers.map(renderMailer),
+        h("li", { class: "review-divider" }, h("h2", {}, "Latest mail")),
+        ...mail.map(renderMail),
+      ],
+      `${mailers.length} senders, ${mail.length} recent messages`,
+    ];
+  }
   if (tab === "hidden") {
     const hidden = (await api(HIDDEN_API)).body.hidden ?? [];
     return [

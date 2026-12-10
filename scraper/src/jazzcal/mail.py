@@ -1,13 +1,14 @@
 """Gigs read from mail to the newsletters address, queued for review on /admin.
 
-The site keeps each message (site/src/worker-mail.ts) and counts those waiting in
-/api/registry, so the one-minute refresh calls `process` when mail comes in. Only mail from a
-sender in data/mailers.yaml, or forwarded by the owner ($JAZZCAL_MAIL_FORWARDERS, comma-
-separated), is read; the rest is deleted unread, as is anything from or forwarded from a
-private sender. A model lists the shows the email announces, and, as with llmtext, a show is
-kept only when the email bears out its title, date and time. Of those, the jazz and adjacent
-ones still to come, not in the feed already and not queued from earlier mail, go in as
-submissions, as `jazzcal submit` sends them: nothing is published until it's approved.
+The site keeps only mail from the senders on the review page's Mail tab (mailers, served in
+/api/registry) or from the owner, passing the rest on to the owner (site/src/worker-mail.ts),
+and counts what's waiting, so the one-minute refresh calls `process` when mail comes in. Mail
+from the owner is a forward, read as from its original sender when that's a mailer. Mail from
+or forwarded from a private mailer is deleted unread. A model lists the shows the email
+announces, and, as with llmtext, a show is kept only when the email bears out its title, date
+and time. Of those, the jazz and adjacent ones still to come, not in the feed already and not
+queued from earlier mail, go in as submissions, as `jazzcal submit` sends them: nothing is
+published until it's approved.
 
 A mailer's hints tell the model how to read that sender's mail; `jazzcal mail --file` shows
 what a saved message yields, to try them out. The model is MODEL, with ANTHROPIC_API_KEY.
@@ -21,21 +22,20 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from pathlib import Path
 from typing import Literal
 
 import anthropic
 import httpx
-import yaml
 from pydantic import BaseModel, TypeAdapter
 
 from jazzcal import export, submit
 from jazzcal.adapters import page_text
 from jazzcal.adapters.llmtext import Listing, norm, problem
-from jazzcal.config import DATA_DIR, TZ, Registry
+from jazzcal.config import TZ, Registry
 from jazzcal.llm import RELEVANCE
 from jazzcal.models import Event
 from jazzcal.pipeline import same_title
+from jazzcal.site_registry import Mailer
 from jazzcal.store import Store
 
 log = logging.getLogger(__name__)
@@ -77,35 +77,6 @@ FROM_LINE = re.compile(r"^[>\s*]*(?:From|Sender|Reply-To):(.*)$", re.IGNORECASE 
 ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 TRACKED_URL = re.compile(r"<?https?://[^\s<>]*\?[^\s<>]*>?")
 """Links with a query string: click-tracking, mostly, and they can identify the subscriber."""
-
-
-class Mailer(BaseModel):
-    """A sender in data/mailers.yaml: see its header for the fields."""
-
-    id: str
-    senders: list[str]
-    name: str
-    presenter: str | None = None
-    venue: str | None = None
-    url: str | None = None
-    hints: str | None = None
-    private: bool = False
-    notes: str | None = None
-
-    def sends(self, address: str) -> bool:
-        address = address.lower()
-        return any(
-            address == s.lower() or (s.startswith("@") and address.endswith(s.lower()))
-            for s in self.senders
-        )
-
-
-def load_mailers(registry: Registry, path: Path = DATA_DIR / "mailers.yaml") -> list[Mailer]:
-    mailers = TypeAdapter(list[Mailer]).validate_python(yaml.safe_load(path.read_text()) or [])
-    for m in mailers:
-        if m.venue and m.venue not in registry.venues:
-            raise ValueError(f"mailer {m.id!r} refers to unknown venue {m.venue!r}")
-    return mailers
 
 
 class MailListing(Listing):
@@ -283,7 +254,6 @@ class Reader:
     mailers: list[Mailer]
     store: Store
     listed: list[Event]
-    forwarders: set[str]
     extract: Extract = ask
     today: date = field(default_factory=lambda: datetime.now(TZ).date())
 
@@ -319,10 +289,8 @@ class Reader:
     def _handle(
         self, message: _Waiting, box: httpx.Client, site: httpx.Client
     ) -> tuple[Literal["done", "ignored"], str]:
+        # The site keeps only a mailer's mail or the owner's.
         mailer = self.sender(message.sender)
-        forwarded = message.sender.lower() in self.forwarders
-        if not (mailer or forwarded):
-            return "ignored", "not from a sender in mailers.yaml"
         if mailer and mailer.private:
             return "ignored", f"{mailer.name} is private"
         resp = box.get(f"{MAIL_PATH}/{message.id}")
@@ -349,7 +317,7 @@ class Reader:
     def examine(self, mail: Mail, sender: str) -> tuple[Outcome | None, Mailer | None]:
         """The gigs in a message and its mailer, as forwarded mail's original sender gives
         it. None for the outcome when the mail comes from a private sender, unread."""
-        others = [s for s in mail.senders if s != sender.lower() and s not in self.forwarders]
+        others = [s for s in mail.senders if s != sender.lower()]
         mailer = self.sender(sender) or next(filter(None, map(self.sender, others)), None)
         private = next((m for s in mail.senders if (m := self.sender(s)) and m.private), None)
         if private or (mailer and mailer.private):
@@ -365,9 +333,3 @@ class Reader:
             today=self.today,
         )
         return outcome, mailer
-
-
-def forwarders() -> set[str]:
-    """The owner's addresses, whose forwards are read."""
-    value = os.environ.get("JAZZCAL_MAIL_FORWARDERS", "")
-    return {a.strip().lower() for a in value.split(",") if a.strip()}

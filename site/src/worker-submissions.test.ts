@@ -877,6 +877,7 @@ describe("GET /api/registry", () => {
       rulings: [],
       run: null,
       mail: 0,
+      mailers: [],
     });
 
     // Regulars stay out of the dated gigs.

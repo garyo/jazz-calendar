@@ -379,13 +379,17 @@ scraper stays the only publisher of the feed:
    when the revision has moved on from its last publish, so approvals go
    live within a minute or two (see the scraper README).
 6. Mail to the newsletters address comes to the Worker's `email` handler
-   through Cloudflare Email Routing (`src/worker-mail.ts`), which keeps the
-   raw message in R2 under `mail/` (never served) and a row in D1, turning
-   away messages over 4 MB or any once 100 wait. `/api/registry` counts
-   those waiting; the scraper lists them at `GET /api/mail`, reads one at
+   through Cloudflare Email Routing (`src/worker-mail.ts`). Mail from a
+   sender on the Mail tab (`src/worker-mailers.ts`, kept in D1) or from the
+   owner (the `MAIL_OWNER` secret) is kept for the scraper: the raw message
+   in R2 under `mail/` (never served) and a row in D1, turning away messages
+   over 4 MB or any once 100 wait. The rest, a private sender's included,
+   goes on to the owner. `/api/registry` serves the senders and counts the
+   messages waiting; the scraper lists them at `GET /api/mail`, reads one at
    `GET /api/mail/:id` and reports what became of it at `POST
    /api/mail/:id` (all with the publish token), queueing any gigs it finds
-   as submissions. An ignored message is deleted from R2.
+   as submissions. The Mail tab lists the latest messages and what came of
+   each, and Read again has the scraper read one once more.
 
 Submitters' names, emails and notes never leave D1 except through the admin
 API. Admin and submission responses are `Cache-Control: no-store`.

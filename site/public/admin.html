@@ -51,6 +51,7 @@
             <label><input type="radio" name="status" value="venues" /><span>Venues</span></label>
             <label><input type="radio" name="status" value="hidden" /><span>Hidden</span></label>
             <label><input type="radio" name="status" value="runs" /><span>Runs</span></label>
+            <label><input type="radio" name="status" value="mail" /><span>Mail</span></label>
           </fieldset>
           <label class="admin-search">
             <span class="sr-only">Search this tab</span>
@@ -67,7 +68,10 @@
           Venues in <code>data/venues.yaml</code> are edited there. Acts lists
           the shows the classifier wasn’t sure of; your call settles that act at
           that venue for good. Runs asks the scraper to run now rather than
-          wait for its daily run.
+          wait for its daily run. Mail lists the senders whose mail to
+          newsletters@bostonjazzcalendar.com the scraper reads gigs from, and
+          what it made of each message; the gigs it finds come here as
+          pending.
         </p>
         <p id="review-status" class="count" role="status" aria-live="polite"></p>
         <ol id="review-list" class="review-list"></ol>

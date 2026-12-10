@@ -259,10 +259,8 @@ def _last_generated() -> datetime | None:
 
 
 def _mail_reader() -> mail.Reader:
-    registry = _registry()
-    return mail.Reader(
-        registry, mail.load_mailers(registry), Store(DB), _listed(), mail.forwarders()
-    )
+    mailers = site_registry.load(SITE_REGISTRY).mailers
+    return mail.Reader(_registry(), mailers, Store(DB), _listed())
 
 
 def _try_mail(path: Path) -> None:

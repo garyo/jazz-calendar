@@ -6,16 +6,23 @@ import { fakeD1, freshDatabase } from "./worker-testing";
 
 const PUBLISH = "publish-token";
 const AUTH = { authorization: `Bearer ${PUBLISH}` };
-const RAW = [
-  "From: The Example Series <news@example.org>",
-  "Subject: Coming up in March",
-  "",
-  "The Fictional Quartet, Fri Mar 5 at 8pm.",
-].join("\r\n");
+const OWNER = "owner@example.net";
+
+function rawFrom(from: string): string {
+  return [
+    `From: ${from}`,
+    "Subject: Coming up in March",
+    "",
+    "The Fictional Quartet, Fri Mar 5 at 8pm.",
+  ].join("\r\n");
+}
+
+const RAW = rawFrom("The Example Series <News@example.org>");
 
 let db: Database;
 let env: Env;
 let objects: Map<string, ArrayBuffer>;
+let forwarded: string[];
 
 function fakeBucket(): R2Bucket {
   return {
@@ -35,12 +42,20 @@ function fakeBucket(): R2Bucket {
 beforeEach(() => {
   db = freshDatabase();
   objects = new Map();
+  forwarded = [];
   env = {
     ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
     DATA: fakeBucket(),
     DB: fakeD1(db),
     PUBLISH_TOKEN: PUBLISH,
+    MAIL_OWNER: OWNER,
   };
+  const add = db.prepare(
+    `INSERT INTO mailers (id, name, senders, private, created_at)
+     VALUES (?, ?, ?, ?, '2026-12-01')`,
+  );
+  add.run("series", "The Example Series", '["news@example.org"]', 0);
+  add.run("secret", "A Private Room", '["@private.example"]', 1);
 });
 
 const ctx = {
@@ -67,6 +82,9 @@ async function deliver(
     rawSize,
     setReject: (reason: string) => {
       rejected = reason;
+    },
+    forward: async (to: string) => {
+      forwarded.push(to);
     },
   } as unknown as ForwardableEmailMessage;
   await worker.email(message, env);
@@ -118,6 +136,27 @@ describe("receiving mail", () => {
     const raw = await call(`/api/mail/${message.id}`, { headers: AUTH });
     expect(raw.headers.get("content-type")).toBe("message/rfc822");
     expect(await raw.text()).toBe(RAW);
+  });
+
+  test("keeps the owner's mail, such as a forward", async () => {
+    await deliver(rawFrom(`Owner <${OWNER}>`));
+    expect(await waiting()).toMatchObject([{ sender: OWNER }]);
+    expect(forwarded).toEqual([]);
+  });
+
+  test("passes other mail on to the owner, a private sender's too", async () => {
+    await deliver(rawFrom("stranger@example.com"));
+    await deliver(rawFrom("Gigs <info@private.example>"));
+    expect(forwarded).toEqual([OWNER, OWNER]);
+    expect(await waiting()).toEqual([]);
+    expect(objects.size).toBe(0);
+  });
+
+  test("drops other mail when no owner is set", async () => {
+    env.MAIL_OWNER = undefined;
+    expect(await deliver(rawFrom("stranger@example.com"))).toBeNull();
+    expect(forwarded).toEqual([]);
+    expect(await waiting()).toEqual([]);
   });
 
   test("turns away a message that's too big", async () => {

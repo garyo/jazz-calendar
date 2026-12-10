@@ -8,8 +8,9 @@ import pytest
 
 from jazzcal import mail
 from jazzcal.config import TZ, Registry, VenueConfig
-from jazzcal.mail import Mailer, MailListing
+from jazzcal.mail import MailListing
 from jazzcal.models import Event
+from jazzcal.site_registry import Mailer
 from jazzcal.store import Store
 
 SITE = "https://site.example"
@@ -102,7 +103,6 @@ def reader(tmp_path: Path, extract: mail.Extract) -> mail.Reader:
         mailers=[SERIES, SECRET],
         store=Store(tmp_path / "jazzcal.db"),
         listed=[],
-        forwarders={OWNER},
         extract=extract,
         today=TODAY,
     )
@@ -297,13 +297,14 @@ def test_process_reads_a_forward_as_from_its_original_sender(tmp_path: Path) -> 
     assert gig["submitter_email"] == OWNER
 
 
-def test_process_deletes_strangers_mail_unread(tmp_path: Path) -> None:
-    site = Site({"a": ("stranger@example.com", message(sender="stranger@example.com"))})
+def test_process_reads_the_owners_own_mail_without_hints(tmp_path: Path) -> None:
+    site = Site({"a": (OWNER, message(sender=OWNER))})
     model = Model([QUARTET])
     reader(tmp_path, model).process(httpx.MockTransport(site))
-    assert site.fetched == []
-    assert site.reports["a"]["status"] == "ignored"
-    assert model.asked == []
+    [(_, hints)] = model.asked
+    assert hints is None
+    [gig] = site.submitted
+    assert gig["url"] == "https://example.com/room"  # the venue's, with no mailer's link
 
 
 def test_process_never_shows_a_model_private_mail(tmp_path: Path) -> None:
@@ -347,15 +348,3 @@ def test_process_records_a_failure_and_goes_on(tmp_path: Path) -> None:
         "note": "RuntimeError: model stopped with max_tokens",
     }
     assert site.reports["good"]["status"] == "done"
-
-
-def test_load_mailers_checks_venues(tmp_path: Path) -> None:
-    path = tmp_path / "mailers.yaml"
-    path.write_text("- {id: x, senders: [a@example.org], name: X, venue: nowhere}\n")
-    with pytest.raises(ValueError, match="unknown venue 'nowhere'"):
-        mail.load_mailers(Registry({ROOM.id: ROOM}, []), path)
-
-
-def test_the_real_mailers_load() -> None:
-    mailers = mail.load_mailers(Registry.load())
-    assert all(m.private or m.url or m.venue for m in mailers if not m.private)

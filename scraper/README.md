@@ -164,18 +164,20 @@ source every ten minutes.
 ### Gigs from mail
 
 Mail to `newsletters@bostonjazzcalendar.com` reaches the site's Worker through Cloudflare Email
-Routing; the Worker keeps it (`site/src/worker-mail.ts`) and `/api/registry` counts what's
-waiting, so `jazzcal refresh` reads it within a minute (`mail.py`). Only senders in
-`../data/mailers.yaml` are read, and the owner's forwards: the runner's env sets
-`JAZZCAL_MAIL_FORWARDERS` (comma-separated addresses) and, to queue the gigs,
-`JAZZCAL_SUBMIT_TOKEN`. Other mail is deleted unread, as is mail from or forwarded from a
-`private` sender. A model (`mail.MODEL`) lists the shows the email announces; a show is kept
-only when the email bears out its title, date and time, as with `llmtext`, and only the jazz
-and adjacent ones still to come, not in the feed and not queued from earlier mail, are queued
-for review on /admin. The site records what came of each message (`POST /api/mail/:id`).
+Routing. The Worker keeps mail from the senders listed on the review page's Mail tab, and the
+owner's own (the `MAIL_OWNER` secret), and passes the rest on to the owner
+(`site/src/worker-mail.ts`); `/api/registry` serves the senders and counts what's waiting, so
+`jazzcal refresh` reads it within a minute (`mail.py`). The owner's mail is a forward, read as
+from its original sender when that's listed. Mail from or forwarded from a *private* sender is
+never shown to a model. A model (`mail.MODEL`) lists the shows the email announces; a show is
+kept only when the email bears out its title, date and time, as with `llmtext`, and only the
+jazz and adjacent ones still to come, not in the feed and not queued from earlier mail, are
+queued for review on /admin (with `JAZZCAL_SUBMIT_TOKEN`). The Mail tab shows what came of
+each message.
 
-To teach it a new newsletter, add the sender to `mailers.yaml` with `hints` on how its mail
-is laid out, and try a saved copy with `jazzcal mail --file`, which queues nothing.
+To teach it a new newsletter, subscribe the address, then add the sender on the Mail tab with
+hints on how its mail is laid out; `jazzcal mail --file saved.eml` shows what a saved copy
+would yield, queueing nothing, and the Mail tab's Read again tries a message once more.
 
 The `submissions` source is `exact`: it lists exactly what's approved, so a gig it stops listing
 leaves the feed at once, rather than after the two missed runs other sources get.

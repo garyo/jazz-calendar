@@ -87,6 +87,25 @@ class RunRequest(BaseModel):
     source: str | None = None
 
 
+class Mailer(BaseModel):
+    """A sender whose mail is read for gigs, from the review page's Mail tab: `Mailer` in
+    site/src/submission.ts."""
+
+    id: str
+    name: str
+    senders: list[str] = Field(description="Lowercase addresses, or @domain for any there")
+    presenter: str | None = None
+    venue: str | None = Field(None, description="Venue id, for gigs whose email names none")
+    url: str | None = Field(None, description="The link every gig gets")
+    hints: str | None = Field(None, description="What the model should know about its mail")
+    private: bool = Field(False, description="Never shown to a model, even forwarded")
+    notes: str | None = None
+
+    def sends(self, address: str) -> bool:
+        address = address.lower()
+        return any(address.endswith(s) if s.startswith("@") else address == s for s in self.senders)
+
+
 class SiteRegistry(BaseModel):
     """What /api/registry serves: in site/src/worker-submissions.ts."""
 
@@ -99,6 +118,7 @@ class SiteRegistry(BaseModel):
     """The oldest run asked for and not yet started."""
     mail: int = 0
     """Messages to the newsletters address waiting to be read (see mail.py)."""
+    mailers: list[Mailer] = Field(default_factory=list)
 
 
 def load(path: Path) -> SiteRegistry:
