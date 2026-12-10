@@ -1,5 +1,5 @@
 /**
- * Mail to the listings address, for the scraper to read gigs from. Email
+ * Mail to the newsletters address, for the scraper to read gigs from. Email
  * Routing hands that address's mail to `receiveMail`, which keeps the raw
  * message in R2 and a row in D1 (schema in ../migrations). The scraper
  * decides whose mail it reads (data/mailers.yaml) and queues the gigs it

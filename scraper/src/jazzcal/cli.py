@@ -83,7 +83,7 @@ def main() -> None:
     )
     queue.add_argument("batch", type=Path)
     mailbox = commands.add_parser(
-        "mail", help="queue the gigs in mail to the listings address (see mail.py)"
+        "mail", help="queue the gigs in mail to the newsletters address (see mail.py)"
     )
     mailbox.add_argument(
         "--file", type=Path, help="show what a saved message (.eml) yields, queueing nothing"

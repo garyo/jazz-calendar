@@ -1,4 +1,4 @@
-"""Gigs read from mail to the listings address, queued for review on /admin.
+"""Gigs read from mail to the newsletters address, queued for review on /admin.
 
 The site keeps each message (site/src/worker-mail.ts) and counts those waiting in
 /api/registry, so the one-minute refresh calls `process` when mail comes in. Only mail from a

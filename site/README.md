@@ -378,7 +378,7 @@ scraper stays the only publisher of the feed:
    `../data/regulars.yaml`. Its one-minute `jazzcal refresh` republishes
    when the revision has moved on from its last publish, so approvals go
    live within a minute or two (see the scraper README).
-6. Mail to the listings address comes to the Worker's `email` handler
+6. Mail to the newsletters address comes to the Worker's `email` handler
    through Cloudflare Email Routing (`src/worker-mail.ts`), which keeps the
    raw message in R2 under `mail/` (never served) and a row in D1, turning
    away messages over 4 MB or any once 100 wait. `/api/registry` counts

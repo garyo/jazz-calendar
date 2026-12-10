@@ -98,7 +98,7 @@ class SiteRegistry(BaseModel):
     run: RunRequest | None = None
     """The oldest run asked for and not yet started."""
     mail: int = 0
-    """Messages to the listings address waiting to be read (see mail.py)."""
+    """Messages to the newsletters address waiting to be read (see mail.py)."""
 
 
 def load(path: Path) -> SiteRegistry:

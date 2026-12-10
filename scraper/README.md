@@ -163,7 +163,7 @@ source every ten minutes.
 
 ### Gigs from mail
 
-Mail to `listings@bostonjazzcalendar.com` reaches the site's Worker through Cloudflare Email
+Mail to `newsletters@bostonjazzcalendar.com` reaches the site's Worker through Cloudflare Email
 Routing; the Worker keeps it (`site/src/worker-mail.ts`) and `/api/registry` counts what's
 waiting, so `jazzcal refresh` reads it within a minute (`mail.py`). Only senders in
 `../data/mailers.yaml` are read, and the owner's forwards: the runner's env sets

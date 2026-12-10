@@ -7,7 +7,7 @@
  * /calendar.ics feeds are built from events.json in worker-calendar.ts, gig
  * submissions and their review live in worker-submissions.ts, and the
  * hourly cron's stale-data check in worker-freshness.ts, and mail to the
- * listings address in worker-mail.ts. The home page gets the coming shows
+ * newsletters address in worker-mail.ts. The home page gets the coming shows
  * written into it (worker-page.ts).
  * Static assets never reach this code unless a run_worker_first path falls
  * through (see wrangler.toml).

@@ -61,7 +61,7 @@ async function deliver(
   }
   const message = {
     from: "bounce-123@mailer.example.net",
-    to: "listings@bostonjazzcalendar.com",
+    to: "newsletters@bostonjazzcalendar.com",
     headers,
     raw: new Response(raw).body,
     rawSize,

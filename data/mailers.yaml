@@ -1,5 +1,5 @@
 # Newsletters and other mail the scraper reads gigs from, sent to
-# listings@bostonjazzcalendar.com (see scraper/src/jazzcal/mail.py). Mail from anyone else is
+# newsletters@bostonjazzcalendar.com (see scraper/src/jazzcal/mail.py). Mail from anyone else is
 # deleted unread, except the owner's forwards ($JAZZCAL_MAIL_FORWARDERS on the runner), which
 # are read as from their original sender when it's listed here.
 #
@@ -26,6 +26,15 @@
   notes: >-
     Vivo's terms forbid robots on its site and allow links only to its home page, so every
     gig links there. Its permission requests went unanswered.
+
+- id: arlington-jazz
+  senders: [arlingtonjazzfestival@247088652.mailchimpapp.com]
+  name: Arlington Jazz
+  presenter: Arlington Jazz
+  url: https://arlingtonjazz.org/
+  hints: >-
+    The Arlington Jazz Festival's newsletter: its monthly jams, concerts and the festival
+    itself, mostly in Arlington.
 
 - id: long-live-roxbury
   senders: ["@longlivebeerworks.com"]
