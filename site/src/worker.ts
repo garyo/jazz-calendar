@@ -8,12 +8,14 @@
  * submissions and their review live in worker-submissions.ts, and the
  * hourly cron's stale-data check in worker-freshness.ts, and mail to the
  * newsletters address in worker-mail.ts. The home page gets the coming shows
- * written into it (worker-page.ts).
+ * written into it (worker-page.ts), and link previews show the night's
+ * shows on cards the scraper draws (worker-cards.ts).
  * Static assets never reach this code unless a run_worker_first path falls
  * through (see wrangler.toml).
  */
 
 import { FEED_PATH, serveCalendar } from "./worker-calendar";
+import { CARD_PATH, CARD_TYPE, isCardKey, pruneCards } from "./worker-cards";
 import { checkFreshness } from "./worker-freshness";
 import {
   hasBearer,
@@ -78,7 +80,8 @@ function isReadMethod(request: Request): boolean {
 async function serveData(
   request: Request,
   env: Env,
-  key: DataKey,
+  key: string,
+  contentType: string,
 ): Promise<Response> {
   if (!isReadMethod(request)) return methodNotAllowed(READ_METHODS);
   const etag = requestedEtag(request.headers);
@@ -100,7 +103,7 @@ async function serveData(
   return new Response(object.body, {
     headers: {
       ...headers,
-      "content-type": CONTENT_TYPES[key],
+      "content-type": contentType,
       "content-length": String(object.size),
       "x-content-type-options": "nosniff",
     },
@@ -117,17 +120,26 @@ async function publish(
     return unauthorized("publish");
   }
   if (key === LEGACY_KEY) return new Response(null, { status: 204 });
-  if (!isDataKey(key)) {
+  const contentType = isCardKey(key)
+    ? CARD_TYPE
+    : isDataKey(key)
+      ? CONTENT_TYPES[key]
+      : null;
+  if (!contentType) {
     const keys = Object.keys(CONTENT_TYPES).join(", ");
-    return textResponse(400, `Unknown key; expected one of: ${keys}`);
+    return textResponse(
+      400,
+      `Unknown key; expected one of: ${keys}, or og/YYYY-MM-DD.png`,
+    );
   }
   // R2 can only stream a body of known length.
   if (!request.body || !request.headers.has("content-length")) {
     return textResponse(411, "A body with Content-Length is required");
   }
   const object = await env.DATA.put(key, request.body, {
-    httpMetadata: { contentType: CONTENT_TYPES[key] },
+    httpMetadata: { contentType },
   });
+  if (isCardKey(key)) await pruneCards(env.DATA, new Date());
   return new Response(null, {
     status: 204,
     headers: object ? { etag: object.httpEtag } : {},
@@ -147,7 +159,11 @@ export default {
       return servePage(request, env);
     }
     const key = PUBLIC_PATHS.get(pathname);
-    if (key) return serveData(request, env, key);
+    if (key) return serveData(request, env, key, CONTENT_TYPES[key]);
+    const card = pathname.slice(1);
+    if (pathname.startsWith(CARD_PATH) && isCardKey(card)) {
+      return serveData(request, env, card, CARD_TYPE);
+    }
     if (pathname.startsWith(PUBLISH_PREFIX)) {
       return publish(request, env, pathname.slice(PUBLISH_PREFIX.length));
     }

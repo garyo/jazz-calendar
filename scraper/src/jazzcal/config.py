@@ -4,7 +4,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import yaml
 from pydantic import Field, TypeAdapter, ValidationError
 
-from jazzcal.models import Regular, Relevance, ScrapedEvent, Source, Venue
+from jazzcal.models import Event, Regular, Relevance, ScrapedEvent, Source, Venue
 from jazzcal.site_registry import Hidden, SiteRegistry, act_key
 
 log = logging.getLogger(__name__)
@@ -27,12 +27,15 @@ DATA_DIR = ROOT / "data"
 VAR_DIR = Path(os.environ.get("JAZZCAL_VAR", ROOT / "scraper" / "var"))
 
 
-def night_of(event: ScrapedEvent) -> date:
-    """The night a show belongs to: its local start date, or the day before for a set starting
-    after midnight but before NIGHT_CUTOFF. All-day listings keep their date."""
-    local = event.start.astimezone(TZ)
+def night_at(moment: datetime) -> date:
+    """The night a moment falls in: its local date, or the day before until NIGHT_CUTOFF."""
     # Aware datetime arithmetic is on the wall clock, so DST changes don't shift the cutoff.
-    return local.date() if event.all_day else (local - NIGHT_CUTOFF).date()
+    return (moment.astimezone(TZ) - NIGHT_CUTOFF).date()
+
+
+def night_of(event: ScrapedEvent | Event) -> date:
+    """The night a show belongs to: see night_at. All-day listings keep their date."""
+    return event.start.astimezone(TZ).date() if event.all_day else night_at(event.start)
 
 
 class VenueConfig(Venue):

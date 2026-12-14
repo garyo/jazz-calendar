@@ -12,9 +12,9 @@ from pathlib import Path
 import httpx
 from pydantic import ValidationError
 
-from jazzcal import evaluate, export, mail, pipeline, runlock, site_registry, submit
+from jazzcal import card, evaluate, export, mail, pipeline, runlock, site_registry, submit
 from jazzcal.adapters import adapters
-from jazzcal.config import ROOT, TZ, VAR_DIR, Registry
+from jazzcal.config import ROOT, TZ, VAR_DIR, Registry, night_at
 from jazzcal.http import Http
 from jazzcal.llm import Classifier, ClaudeClassifier
 from jazzcal.models import Event, EventsFile, feed_schema
@@ -334,6 +334,7 @@ def _build(
     if generated_at:
         feed = feed.model_copy(update={"generated_at": generated_at})
     export.write(OUT_DIR, feed, built.status, built.review)
+    card.write(OUT_DIR / export.CARDS, feed, night_at(datetime.now(TZ)))
     by_relevance = {r: sum(e.relevance == r for e in feed.events) for r in ("jazz", "adjacent")}
     logging.info("built %d events %s into %s", len(feed.events), by_relevance, OUT_DIR)
     if built.review.acts:

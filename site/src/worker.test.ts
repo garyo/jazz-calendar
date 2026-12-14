@@ -15,7 +15,7 @@ interface Stored {
   contentType?: string;
 }
 
-/** An in-memory R2 bucket with just the get/put behavior the worker uses. */
+/** An in-memory R2 bucket with just the behavior the worker uses. */
 function fakeBucket(store: Map<string, Stored>): R2Bucket {
   let version = 0;
   const meta = (key: string, stored: Stored) => ({
@@ -27,6 +27,13 @@ function fakeBucket(store: Map<string, Stored>): R2Bucket {
     httpMetadata: { contentType: stored.contentType },
   });
   const bucket = {
+    async list({ prefix = "" }: R2ListOptions = {}) {
+      const keys = [...store.keys()].filter((key) => key.startsWith(prefix));
+      return { objects: keys.sort().map((key) => ({ key })) };
+    },
+    async delete(keys: string | string[]) {
+      for (const key of [keys].flat()) store.delete(key);
+    },
     async head(key: string) {
       const stored = store.get(key);
       return stored ? meta(key, stored) : null;
@@ -200,6 +207,24 @@ describe("publish", () => {
     const res = await put("/api/publish/calendar.ics", "BEGIN:X", TOKEN);
     expect(res.status).toBe(204);
     expect(store.get("calendar.ics")?.text).toBe(STALE_ICS);
+  });
+
+  test("takes a night's card, serves it, and drops past nights' cards", async () => {
+    store.set("og/2020-01-01.png", { text: "old", etag: "o" });
+    store.set("og/2999-01-01.png", { text: "later", etag: "l" });
+    const res = await put("/api/publish/og/2999-01-02.png", "png", TOKEN);
+    expect(res.status).toBe(204);
+    expect([...store.keys()].filter((key) => key.startsWith("og/"))).toEqual([
+      "og/2999-01-01.png",
+      "og/2999-01-02.png",
+    ]);
+    const card = await call("/og/2999-01-02.png");
+    expect(card.headers.get("content-type")).toBe("image/png");
+    expect(await card.text()).toBe("png");
+    expect(
+      (await put("/api/publish/og/tonight.png", "png", TOKEN)).status,
+    ).toBe(400);
+    expect(await (await call("/og/missing.png")).text()).toBe("asset");
   });
 
   test("405 for other methods", async () => {

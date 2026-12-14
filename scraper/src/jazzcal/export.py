@@ -23,6 +23,9 @@ FILES = {
 }
 """Uploaded in this order: status.json last, so it describes a publish that completed.
 review.json is for the site's review page only; the site doesn't serve it publicly."""
+CARDS = "og"
+"""The link-preview cards' directory (card.py), here and at the site: og/<night>.png, uploaded
+after any publish of events.json, which they're drawn from."""
 PUT_RETRIES = 3
 PUT_BACKOFF = 2.0
 """Seconds before the first retry of an upload; doubled for each one after."""
@@ -53,6 +56,7 @@ def publish(
     token = os.environ.get("JAZZCAL_PUBLISH_TOKEN")
     if not token:
         raise SystemExit("set JAZZCAL_PUBLISH_TOKEN to publish")
+    auth = {"Authorization": f"Bearer {token}"}
     with httpx.Client(timeout=60, transport=transport) as client:
         for name, content_type in FILES.items():
             if name not in names:
@@ -61,15 +65,35 @@ def publish(
                 client,
                 f"{site}/api/publish/{name}",
                 (out_dir / name).read_bytes(),
-                {"Authorization": f"Bearer {token}", "Content-Type": content_type},
+                auth | {"Content-Type": content_type},
             )
             log.info("published %s", name)
+        if "events.json" in names:
+            _publish_cards(client, site, out_dir / CARDS, auth)
         if ping and (healthcheck := os.environ.get("JAZZCAL_HEALTHCHECK_URL")):
             # The publish went through; a monitoring hiccup mustn't fail the run.
             try:
                 client.get(healthcheck).raise_for_status()
             except httpx.HTTPError as e:
                 log.warning("healthcheck ping failed: %s", e)
+
+
+def _publish_cards(client: httpx.Client, site: str, cards: Path, auth: dict[str, str]) -> None:
+    """Upload the link-preview cards. Without them the site shows its static one, so a failed
+    upload only warns."""
+    for path in sorted(cards.glob("*.png")):
+        name = f"{CARDS}/{path.name}"
+        try:
+            _put(
+                client,
+                f"{site}/api/publish/{name}",
+                path.read_bytes(),
+                auth | {"Content-Type": "image/png"},
+            )
+        except httpx.HTTPError as e:
+            log.warning("couldn't publish %s: %s", name, e)
+        else:
+            log.info("published %s", name)
 
 
 def _put(client: httpx.Client, url: str, content: bytes, headers: dict[str, str]) -> None:

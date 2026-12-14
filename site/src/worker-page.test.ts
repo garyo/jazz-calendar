@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { CalendarEvent, EventsFile, Venue } from "./types";
-import { servePage, structuredData, upcoming } from "./worker-page";
+import {
+  previewDescription,
+  servePage,
+  structuredData,
+  upcoming,
+} from "./worker-page";
 
 const NOW = new Date("2026-10-15T12:00:00-04:00");
 
@@ -29,12 +34,20 @@ function show(fields: Partial<CalendarEvent>): CalendarEvent {
 }
 
 const PAGE = `<!doctype html><html><head><title>t</title></head><body><div id="results"><noscript>n</noscript></div></body></html>`;
+const TAGS = [
+  '<meta property="og:url" content="https://bostonjazzcalendar.com/" />',
+  '<meta property="og:description" content="All the jazz." />',
+  '<meta property="og:image" content="https://bostonjazzcalendar.com/og-image.png" />',
+  '<meta property="og:image:alt" content="The calendar" />',
+].join("");
+const TAGGED_PAGE = PAGE.replace("<title>t</title>", `<title>t</title>${TAGS}`);
 
-function env(feed: EventsFile | null) {
+/** The page's environment: `feed` as events.json, and cards for `cards`' nights. */
+function env(feed: EventsFile | null, cards: string[] = [], page = PAGE) {
   return {
     ASSETS: {
       fetch: async () =>
-        new Response(PAGE, {
+        new Response(page, {
           headers: { "content-type": "text/html", etag: '"static"' },
         }),
     } as unknown as Fetcher,
@@ -45,6 +58,10 @@ function env(feed: EventsFile | null) {
           body: true,
           json: async () => feed,
         },
+      head: async (key: string) =>
+        cards.some((night) => key === `og/${night}.png`)
+          ? { etag: "c1" }
+          : null,
     } as unknown as R2Bucket,
   };
 }
@@ -143,5 +160,61 @@ describe("the home page", () => {
     const response = await servePage(request, env(null), NOW);
     expect(await response.text()).toBe(PAGE);
     expect(response.headers.get("etag")).toBeNull();
+  });
+
+  test("points its link preview at tonight's card", async () => {
+    const events = [
+      show({}),
+      show({ id: "e2", cancelled: true }),
+      show({ id: "e3", start: "2026-10-16T20:00:00-04:00", end: null }),
+    ];
+    const response = await servePage(
+      request,
+      env(feed(events), ["2026-10-15"], TAGGED_PAGE),
+      NOW,
+    );
+    const html = await response.text();
+    expect(html).toContain(
+      '<meta property="og:image" content="https://bostonjazzcalendar.com/og/2026-10-15.png?v=c1" />',
+    );
+    expect(html).toContain(
+      '<meta property="og:image:alt" content="Shows on the Boston Jazz Calendar for Thursday, October 15" />',
+    );
+    expect(html).toContain(
+      '<meta property="og:description" content="Thursday, October 15: 1 show. All the jazz." />',
+    );
+    expect(html).toContain(
+      '<meta property="og:url" content="https://bostonjazzcalendar.com/" />',
+    );
+  });
+
+  test("gives a link to a night that night's card and address", async () => {
+    const link = new Request("https://bostonjazzcalendar.com/?day=2026-10-16");
+    const html = await (
+      await servePage(link, env(null, ["2026-10-16"], TAGGED_PAGE), NOW)
+    ).text();
+    expect(html).toContain("/og/2026-10-16.png?v=c1");
+    expect(html).toContain(
+      '<meta property="og:url" content="https://bostonjazzcalendar.com/?day=2026-10-16" />',
+    );
+    // Without the feed, the description isn't counted.
+    expect(html).toContain('content="All the jazz."');
+  });
+
+  test("keeps its static preview without a card for the night", async () => {
+    const link = new Request("https://bostonjazzcalendar.com/?day=2026-11-01");
+    const html = await (
+      await servePage(link, env(null, ["2026-10-15"], TAGGED_PAGE), NOW)
+    ).text();
+    expect(html).toBe(TAGGED_PAGE);
+  });
+
+  test("counts a night's shows for the preview, one or many", () => {
+    expect(previewDescription([show({})], "2026-10-15", "More.")).toBe(
+      "Thursday, October 15: 1 show. More.",
+    );
+    expect(previewDescription([], "2026-10-16", "More.")).toBe(
+      "Friday, October 16: nothing listed. More.",
+    );
   });
 });

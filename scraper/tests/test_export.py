@@ -77,3 +77,20 @@ def test_publish_fails_on_client_errors_and_lasting_server_errors(
 
 def test_failed_healthcheck_does_not_fail_the_publish(out_dir: Path) -> None:
     assert publish(out_dir, {PING: [500]})[-1] == f"GET {PING}"
+
+
+def test_cards_go_up_with_events_json_and_a_failed_one_only_warns(out_dir: Path) -> None:
+    cards = out_dir / export.CARDS
+    cards.mkdir()
+    for night in ("2030-05-10", "2030-05-11"):
+        (cards / f"{night}.png").write_bytes(b"png")
+    requests = publish(out_dir, {f"{SITE}/api/publish/og/2030-05-10.png": [400]})
+    assert requests[-3:] == [
+        "PUT /api/publish/og/2030-05-10.png",
+        "PUT /api/publish/og/2030-05-11.png",
+        f"GET {PING}",
+    ]
+
+    log: list[str] = []
+    export.publish(out_dir, ["status.json"], ping=False, transport=site({}, log))
+    assert log == ["PUT /api/publish/status.json"]

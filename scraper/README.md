@@ -320,6 +320,9 @@ pulls main first, as on macOS.
 Either way, set `JAZZCAL_HEALTHCHECK_URL` to get an alert when daily runs stop.
 
 `jazzcal publish` uploads `events.json`, then `status.json`, so the status always describes
-a publish that went through. Each upload is retried up to 3 times on server errors and failed
+a publish that went through. Every upload of `events.json` is followed by the link-preview
+cards that each build draws from it (`card.py`): tonight's and tomorrow night's shows as
+`og/<night>.png`, which the site shows in previews of links to it. A card that fails to upload
+only logs a warning, since the site falls back to its static image. Each upload is retried up to 3 times on server errors and failed
 connections. The healthcheck ping comes last; if it fails, the run logs a warning but still
 succeeds.

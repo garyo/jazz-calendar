@@ -6,9 +6,12 @@
  * loads; and into the head as schema.org MusicEvent data, which is what
  * Google reads for its event listings.
  *
- * The page comes from the asset layer unchanged when events.json is
- * missing, and its ETag is dropped either way, since it would vouch only
- * for the static file.
+ * Its link preview shows the card for the night the link asks for, or
+ * tonight's (worker-cards.ts), when there is one.
+ *
+ * The page comes from the asset layer unchanged when events.json and the
+ * card are missing, and its ETag is dropped either way, since it would
+ * vouch only for the static file.
  */
 
 import { groupByDay, isUpcoming, venueLocation } from "./listings";
@@ -24,6 +27,7 @@ import {
 } from "./time";
 import type { CalendarEvent, EventsFile, Venue } from "./types";
 import { type CalendarEnv, loadFeed } from "./worker-calendar";
+import { cardUrl, linkedNight } from "./worker-cards";
 
 export const PAGE_PATH = "/";
 /** Nights written into the page, today included. */
@@ -219,6 +223,63 @@ export function prerender(
   };
 }
 
+/** The preview's description: the night's count of shows, then the page's own. */
+export function previewDescription(
+  events: readonly CalendarEvent[],
+  night: DayKey,
+  description: string,
+): string {
+  const count = events.filter(
+    (event) => !event.cancelled && eventNight(event) === night,
+  ).length;
+  const shows =
+    count === 0 ? "nothing listed" : count === 1 ? "1 show" : `${count} shows`;
+  return `${dayParts(night).long}: ${shows}. ${description}`;
+}
+
+function setContent(content: string): HTMLRewriterElementContentHandlers {
+  return {
+    element(element) {
+      element.setAttribute("content", content);
+    },
+  };
+}
+
+/**
+ * Point the link preview at the card for `night`. A link that asks for a
+ * night keeps it in og:url, since some sites keep one preview per og:url.
+ */
+function preview(
+  rewriter: HTMLRewriter,
+  image: string,
+  night: DayKey,
+  url: URL,
+  events: readonly CalendarEvent[] | undefined,
+): HTMLRewriter {
+  const date = dayParts(night).long;
+  rewriter
+    .on('meta[property="og:image"]', setContent(image))
+    .on(
+      'meta[property="og:image:alt"]',
+      setContent(`Shows on the Boston Jazz Calendar for ${date}`),
+    );
+  if (url.searchParams.get("day") === night) {
+    rewriter.on(
+      'meta[property="og:url"]',
+      setContent(`${url.origin}${PAGE_PATH}?day=${night}`),
+    );
+  }
+  if (events) {
+    rewriter.on('meta[property="og:description"]', {
+      element(element) {
+        const own = element.getAttribute("content") ?? "";
+        element.setAttribute("content", previewDescription(events, night, own));
+      },
+    });
+  }
+  return rewriter;
+}
+
 /** The home page from the asset layer, with the coming shows written in. */
 export async function servePage(
   request: Request,
@@ -229,15 +290,26 @@ export async function servePage(
   const page = await env.ASSETS.fetch(request.url, { method: request.method });
   const type = page.headers.get("content-type") ?? "";
   if (!page.ok || !type.startsWith("text/html")) return page;
-  const feed = await loadFeed(env).catch((error: unknown) => {
-    console.error("events.json didn't load for the page:", error);
-    return undefined;
-  });
+  const url = new URL(request.url);
+  const night = linkedNight(url, now);
+  const [feed, image] = await Promise.all([
+    loadFeed(env).catch((error: unknown) => {
+      console.error("events.json didn't load for the page:", error);
+      return undefined;
+    }),
+    cardUrl(env.DATA, url.origin, night).catch((error: unknown) => {
+      console.error("the link-preview card didn't load:", error);
+      return null;
+    }),
+  ]);
   const response = new Response(page.body, page);
   response.headers.delete("etag");
-  if (!feed) return response;
+  if (!feed && !image) return response;
+  const rewriter = new HTMLRewriter();
+  if (image) preview(rewriter, image, night, url, feed?.data.events);
+  if (!feed) return rewriter.transform(response);
   const { head, listings } = prerender(feed.data, feed.venues, now);
-  return new HTMLRewriter()
+  return rewriter
     .on("head", {
       element(element) {
         element.append(head, { html: true });

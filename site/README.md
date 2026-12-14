@@ -8,7 +8,7 @@ through the publish API below. The worker stores it in R2.
 ```
 public/          static files copied into dist/ (index.html, styles.css, _headers, …)
 public/admin.html  the submissions review page (unlinked, noindex), with admin.css
-art/og-image.html  source of public/og-image.png, the link-preview image
+art/og-image.html  source of public/og-image.png, the static link-preview image
 scripts/build.ts the build: bundles, copies public/, hashes asset names (below)
 migrations/      D1 schema for submissions and added venues
 src/main.ts      front-end entry: keeps the view state in step with the URL,
@@ -35,7 +35,9 @@ src/types.ts     TS mirror of ../schema/events.schema.json
 src/worker.ts    the Worker: R2-backed data routes, the publish API
 src/worker-calendar.ts     the Worker's /calendar.ics feeds (cached, gzipped, ETags)
 src/worker-page.ts         the home page with the next two weeks' shows written in, as
-                           HTML for crawlers and no-JS readers and as schema.org MusicEvents
+                           HTML for crawlers and no-JS readers and as schema.org MusicEvents,
+                           and its link preview pointed at the night's card
+src/worker-cards.ts        link-preview cards of a night's shows, drawn by the scraper
 src/worker-submissions.ts  the Worker's gig submission and review API (D1)
 src/worker-freshness.ts    the hourly cron: alerts when status.json goes stale
 src/worker-http.ts         response and bearer-token helpers for the Worker
@@ -188,7 +190,7 @@ expects.
 
 ## Routes
 
-Only `/data/*`, `/calendar.ics` and `/api/*` run the worker
+Only `/`, `/data/*`, `/og/*`, `/calendar.ics` and `/api/*` run the worker
 (`run_worker_first` in `wrangler.toml`). The asset layer serves everything
 else directly, at no worker CPU cost.
 
@@ -196,9 +198,10 @@ else directly, at no worker CPU cost.
 |---|---|
 | `GET /data/events.json` | R2 key `events.json`, `application/json` |
 | `GET /data/status.json` | R2 key `status.json`, `application/json` |
+| `GET /og/YYYY-MM-DD.png` | R2 key `og/YYYY-MM-DD.png`: a night's link-preview card (below) |
 | `GET /calendar.ics` | Every listing as iCalendar, built from `events.json` (below) |
 | `GET /calendar.ics?venue=…&town=…&adjacent=0` | A feed of just that selection (below) |
-| `PUT /api/publish/:key` | Upload `events.json`, `status.json`, or `review.json` (never served publicly) |
+| `PUT /api/publish/:key` | Upload `events.json`, `status.json`, `review.json` (never served publicly), or a card, `og/YYYY-MM-DD.png` |
 | `POST /api/submissions` | A gig from the form, or from a script with `SUBMIT_TOKEN` (see [Gig submissions](#gig-submissions)) |
 | `GET /api/submissions/approved` | Upcoming approved gigs, for the scraper (`PUBLISH_TOKEN`) |
 | `GET /api/admin/submissions?status=…` | The review queue (`ADMIN_TOKEN`) |
@@ -271,6 +274,23 @@ curl -X PUT \
     token is compared in constant time.
   - `400`: unknown key.
   - `405`: method other than `PUT`.
+
+## Link previews
+
+Each scraper build draws a 1200×630 card for tonight and one for tomorrow
+night, listing the night's first shows (jazz before jazz-adjacent) and cut off
+at the bottom, with a count of the rest. It uploads them as
+`og/YYYY-MM-DD.png` (`scraper/src/jazzcal/card.py`). Storing a card deletes
+those for nights before yesterday.
+
+The home page's `og:image` points at the card for the night a link asks for,
+`/?day=YYYY-MM-DD`, or else tonight's (a night runs until 4 am). The address is
+versioned by the card's ETag, so a redrawn card isn't served stale from a cache.
+The description starts with the night's count of shows. A `?day=` link also
+keeps its night in `og:url`, because Facebook keeps one preview per `og:url`.
+To share a night that will still show its own shows when it's re-shared later,
+link it with `?day=`. With no card for the night, the static
+`public/og-image.png` stays.
 
 ## Stale-data alerts
 
