@@ -82,6 +82,37 @@ def test_a_title_of_the_pages_words_passes_only_when_asked() -> None:
     assert "invented, lee" in str(llmtext.problem(invented, page, TODAY, title_words=True))
 
 
+THURSDAY = date(2026, 12, 17)
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("This Sunday", date(2026, 12, 20)),
+        ("sunday night", date(2026, 12, 20)),
+        ("Thursday", THURSDAY),
+        ("tonight", THURSDAY),
+        ("Tomorrow", date(2026, 12, 18)),
+        ("next Sunday", None),
+        ("Sundays", None),
+        ("soon", None),
+    ],
+)
+def test_relative_day(text: str, day: date | None) -> None:
+    assert llmtext.relative_day(text, THURSDAY) == day
+
+
+def test_a_date_relative_to_when_it_was_written_passes_only_with_that_day() -> None:
+    page = llmtext.norm("This Sunday, 7-9:30pm. Sunday, December 27, 8pm.")
+    sunday = listing(title="Sunday", date="2026-12-20", start_time="19:00", time_text="7-9:30pm")
+    relative = sunday.model_copy(update={"date_text": "This Sunday"})
+    assert llmtext.problem(relative, page, THURSDAY, title_words=True) is not None
+    assert llmtext.problem(relative, page, THURSDAY, title_words=True, sent=THURSDAY) is None
+    # A quote giving the month and day goes by them.
+    stated = sunday.model_copy(update={"date_text": "Sunday, December 27"})
+    assert llmtext.problem(stated, page, THURSDAY, title_words=True, sent=THURSDAY) is not None
+
+
 def test_answers_are_cached_by_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
 

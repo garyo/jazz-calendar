@@ -174,6 +174,9 @@ kept only when the email bears out its title, date and time, as with `llmtext`, 
 jazz and adjacent ones still to come, not in the feed and not queued from earlier mail, are
 queued for review on /admin (with `JAZZCAL_SUBMIT_TOKEN`). When an email gives a show no
 title, as a musician's note often doesn't, the title need only be made of the email's words.
+A date it gives as "this Sunday", "Friday" or "tomorrow" counts from when the email was
+written, the earliest of its Date lines (in a forward, the original's), and the gig's notes
+say so; "next Sunday", which people read differently, isn't taken.
 The Mail tab shows what came of each message and the text the model read.
 
 To teach it a new newsletter, add the sender on the Mail tab with hints on how its mail is laid

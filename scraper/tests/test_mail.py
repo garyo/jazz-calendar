@@ -180,6 +180,41 @@ def test_gigs_keeps_jazz_the_email_bears_out() -> None:
     assert why.startswith("A Made-Up Band (2027-02-13): title")
 
 
+def test_read_dates_a_forward_by_its_original() -> None:
+    forwarded = (
+        "---------- Forwarded message ---------\n"
+        "From: Pat Doe <pat@example.net>\nDate: Tue, Dec 8, 2026 at 3:00 PM\n\nTomorrow!"
+    )
+    raw = EmailMessage()
+    raw["From"] = OWNER
+    raw["Date"] = "Thu, 10 Dec 2026 04:30:00 +0000"  # Wednesday evening in Boston
+    raw.set_content("Tomorrow!")
+    assert mail.read(bytes(raw)).sent == date(2026, 12, 9)
+    raw.set_content(forwarded)
+    assert mail.read(bytes(raw)).sent == date(2026, 12, 8)
+    del raw["Date"]
+    raw.set_content("Tomorrow!")
+    assert mail.read(bytes(raw)).sent is None
+
+
+def test_gigs_counts_a_relative_date_from_when_the_email_was_written() -> None:
+    m = mail.read(message("The Fictional Quartet plays the Example Room tomorrow at 8PM."))
+    m.sent = TODAY
+    tomorrow = listing(date="2026-12-10", date_text="tomorrow")
+    outcome = mail.gigs(
+        [tomorrow],
+        m,
+        sender="news@example.org",
+        mailer=SERIES,
+        registry=Registry({ROOM.id: ROOM}, []),
+        listed=[],
+        today=TODAY,
+    )
+    [gig] = outcome.gigs
+    assert gig["date"] == "2026-12-10"
+    assert str(gig["notes"]).endswith(". Its date, “tomorrow”, counts from Wed Dec 9")
+
+
 def test_gigs_at_unlisted_venues_and_without_a_mailer() -> None:
     text = NEWSLETTER + "\nhttps://example.net/pianist\n"
     m = mail.read(message(text, sender=OWNER))

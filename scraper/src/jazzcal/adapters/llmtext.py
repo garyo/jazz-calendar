@@ -115,9 +115,13 @@ TITLE_JOINERS = {"and", "with", "featuring", "feat", "the", "duo", "trio", "quar
 """Words a title made of performers' names may add to the page's."""
 
 
-def problem(listing: Listing, page: str, today: date, *, title_words: bool = False) -> str | None:
+def problem(
+    listing: Listing, page: str, today: date, *, title_words: bool = False, sent: date | None = None
+) -> str | None:
     """Why the page doesn't bear the listing out, or None when it does. With `title_words`,
-    the title need only be made of the page's words, for text that gives a show no title."""
+    the title need only be made of the page's words, for text that gives a show no title.
+    With `sent`, the day the text was written, the date may also be one relative to it
+    ('this Sunday', 'tomorrow')."""
     for name, quote in (
         ("title", listing.title),
         ("date_text", listing.date_text),
@@ -137,7 +141,7 @@ def problem(listing: Listing, page: str, today: date, *, title_words: bool = Fal
         return f"unreadable date or time {listing.date!r} {listing.start_time!r}"
     if not today - PAST <= day <= today + HORIZON:
         return f"{day} is out of range"
-    if _month_day(listing.date_text) != (day.month, day.day):
+    if not _gives(listing.date_text, day, sent):
         return f"{listing.date_text!r} doesn't say {day:%B %-d}"
     times = parse_times(listing.time_text)
     if not times or times[0] != start:
@@ -162,9 +166,13 @@ def _end(listing: Listing, start: datetime) -> datetime | None:
 
 _MONTH_DAY = re.compile(r"\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.IGNORECASE)
 _NUMERIC = re.compile(r"\b(\d{1,2})/(\d{1,2})\b")
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_RELATIVE = re.compile(
+    rf"\b(?:(next|last)\s+)?(today|tonight|tomorrow|{'|'.join(_WEEKDAYS)})\b", re.IGNORECASE
+)
 
 
-def _month_day(text: str) -> tuple[int, int] | None:
+def month_day(text: str) -> tuple[int, int] | None:
     """(month, day) as a date quote writes it: 'Friday, November 6th', 'Nov. 6', '11/6'."""
     if m := _NUMERIC.search(text):
         return int(m[1]), int(m[2])
@@ -172,6 +180,29 @@ def _month_day(text: str) -> tuple[int, int] | None:
         if month := month_number(m[1]):
             return month, int(m[2])
     return None
+
+
+def _gives(text: str, day: date, sent: date | None) -> bool:
+    """Whether a date quote gives `day`: by its month and day, or, lacking them, relative to
+    `sent`."""
+    if stated := month_day(text):
+        return stated == (day.month, day.day)
+    return sent is not None and relative_day(text, sent) == day
+
+
+def relative_day(text: str, sent: date) -> date | None:
+    """The day a quote written on `sent` means by 'tonight', 'tomorrow', 'Friday' or 'this
+    Sunday': the next such day, that day included. None for 'next Sunday', whose week
+    writers differ on, or a quote without such a word."""
+    m = _RELATIVE.search(text)
+    if not m or m[1]:
+        return None
+    word = m[2].lower()
+    if word in ("today", "tonight"):
+        return sent
+    if word == "tomorrow":
+        return sent + timedelta(days=1)
+    return sent + timedelta(days=(_WEEKDAYS.index(word) - sent.weekday()) % 7)
 
 
 def _hhmm(value: str) -> time:
