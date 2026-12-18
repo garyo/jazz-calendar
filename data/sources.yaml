@@ -73,6 +73,18 @@
     a month ahead. Harvard's own arts and box office sites are behind Akamai, but the Gazette
     and Trumba set no terms against reuse (checked 2026-10-15). Mostly classical; jazz is rare.
 
+- id: square-root
+  adapter: ics
+  url: https://tockify.com/api/feeds/ics/sqrozzietester
+  credit: {name: "The Square Root’s calendar", url: https://squarerootrozzie.com/events/}
+  venue: square-root
+  enabled: false
+  notes: >-
+    The Square Root agreed to our listing its calendar (2026-12-18), but its events page is only
+    a Tockify embed, and tockify.com's robots.txt disallows /api/, which serves the ICS feed and
+    the embed's data (rechecked 2026-12-18). Enable when the calendar is published somewhere
+    robots.txt lets us read, or Tockify allows it.
+
 - id: harvard-jazz
   adapter: ics
   url: https://www.trumba.com/calendars/gazette.ics?search=jazz&months=6
