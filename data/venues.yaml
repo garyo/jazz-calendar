@@ -499,6 +499,15 @@
   jazz_level: dedicated
   aliases: [Post Underground, PostUnderground]
 
+- id: cafe-st-petersburg
+  name: Café St. Petersburg
+  aliases: [Cafe St. Petersburg]
+  address: 57 Union St
+  town: Newton
+  neighborhood: Newton Centre
+  url: https://www.cafestpetersburg.com
+  jazz_level: occasional
+
 - id: bluebird-bar
   name: The Bluebird Bar
   address: 1293 Washington St

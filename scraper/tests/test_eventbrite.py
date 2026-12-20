@@ -1,4 +1,5 @@
 import ipaddress
+import json
 from datetime import date, timedelta
 from email.message import EmailMessage
 from pathlib import Path
@@ -10,9 +11,11 @@ import pytest
 
 from jazzcal import eventbrite, mail
 from jazzcal import http as http_module
+from jazzcal.adapters import eventbrite as organizer
 from jazzcal.config import Registry, VenueConfig
 from jazzcal.http import Http
 from jazzcal.mail import MailListing
+from jazzcal.models import Source
 from jazzcal.store import Store
 
 ID = "123456789012"
@@ -62,7 +65,8 @@ class Clock:
 
 @pytest.fixture
 def api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Http, dict[str, Any]]:
-    """An Http answering for Eventbrite's API from `events`, by id; the token's set."""
+    """An Http answering for Eventbrite's API from `events`: an event by its id, and an
+    organizer's pages by their path (organizers/<id>/events); the token's set."""
     monkeypatch.setattr(http_module, "time", Clock())
     monkeypatch.setattr(
         http_module, "resolve", lambda host: [ipaddress.ip_address("93.184.215.14")]
@@ -75,8 +79,13 @@ def api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Http, dict[str
         if path == "/robots.txt":
             return httpx.Response(404)
         assert request.headers["authorization"] == "Bearer token"
-        id = path.removeprefix("/v3/events/").rstrip("/")
-        return httpx.Response(200, json=events[id]) if id in events else httpx.Response(404)
+        key = path.removeprefix("/v3/").removeprefix("events/").strip("/")
+        if key not in events:
+            return httpx.Response(404)
+        found = events[key]
+        if isinstance(found, list):  # pages: the next one when asked to continue
+            found = found["continuation" in request.url.params]
+        return httpx.Response(200, json=found)
 
     http = Http(tmp_path, max_age=timedelta(hours=1), transport=httpx.MockTransport(answer))
     return http, events
@@ -95,12 +104,12 @@ def test_describe_gives_facts_and_never_the_description() -> None:
         "The Fictional Quartet\n"
         "Friday, January 1, 2027, 3:00 PM to 5:30 PM\n"
         "The Example Room, 1 Example St, Somerville, MA 02143\n"
-        "Tickets $10.00 to $15.00"
+        "Tickets: $10 to $15"
     )
     free = EVENT | {"is_free": True, "end": None, "venue": None}
     assert eventbrite.describe(free).splitlines()[2:] == [
         "Friday, January 1, 2027, 3:00 PM",
-        "Free",
+        "Tickets: Free",
     ]
 
 
@@ -174,3 +183,37 @@ def test_mail_with_only_a_link_queues_the_event(
     assert outcome.log[:2] == ["The model listed 1 show.", "Eventbrite events linked: 1, read 1"]
     [gig] = outcome.gigs
     assert (gig["venue"], gig["url"], gig["end_time"]) == ("example-room", PAGE, "17:30")
+
+
+FIXTURE = Path(__file__).parent / "fixtures" / "eventbrite-organizer.json"
+SOURCE = Source(id="example", adapter="eventbrite", url="https://www.eventbrite.com/o/12345678901")
+
+
+def test_organizer_events_are_listed_ones_with_their_tags() -> None:
+    quartet, family = organizer.parse(json.loads(FIXTURE.read_text()))
+    assert (quartet.uid, quartet.title, quartet.venue_name) == (
+        "100000000001",
+        "The Fictional Quartet",
+        "The Example Room",
+    )
+    assert (f"{quartet.start:%Y-%m-%d %H:%M}", f"{quartet.end:%H:%M}") == (
+        "2027-04-02 19:30",
+        "21:00",
+    )
+    assert quartet.categories == ["Music", "Jazz"]
+    assert quartet.price == "Free to $44.52"
+    assert quartet.text == "Four imaginary players play standards."
+    assert str(quartet.url).endswith("-tickets-100000000001")
+    # No end given; free. The unlisted and online-only events are left out.
+    assert (family.end, family.price, family.categories) == (None, "Free", ["Music", "Other"])
+
+
+def test_organizer_reads_every_page(api: tuple[Http, dict[str, Any]]) -> None:
+    http, events = api
+    page = json.loads(FIXTURE.read_text())
+    events["organizers/12345678901/events"] = [
+        page | {"pagination": {"has_more_items": True, "continuation": "next"}},
+        page,
+    ]
+    found = organizer.scrape(SOURCE, http, organizer.EventbriteOptions(organizer="12345678901"))
+    assert len(found) == 4

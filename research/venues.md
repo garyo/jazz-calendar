@@ -53,7 +53,7 @@ we either parse the HTML or ask the venue for permission to use the JSON feed.
 | The Wellington | 75 Leonard St, Belmont | Jazz brunch series; Saturday band sessions 7:30–9:30 (Morningside Music, mixed styles) | thewellingtonbelmont.com/live-music/ | Recurring (Saturdays); brunch dates on social media only | Friday nights are pop-rock covers. |
 | The Bluebird Bar | 1293 Washington St, West Newton | Mondays 7–9; Sunday jazz brunch 11–2 | thebluebirdbar.com | Recurring | Website mentions Mondays; the Sunday brunch is reported by musicians but unconfirmed. |
 | Tryst | 689 Mass Ave, Arlington | Thursdays 6–9 | trystrestaurant.com/late-night-jazz-arlington | HTML (Wix; JS-rendered) | |
-| Morningside Music Studio / Annex | 108 Summer St, Arlington | Jams, "Jazz on the Edge" | morningsidemusic.org | Ticketing (Eventbrite organizer; ID not yet found) | Co-runs the Arlington Jazz Festival. |
+| Morningside Music Studio / Annex | 108 Summer St, Arlington | Jams, "Jazz on the Edge" | morningsidemusic.org | Ticketing (Eventbrite organizer 33131380511, Arlington Jazz) | Co-runs the Arlington Jazz Festival. |
 | Beacon Restaurant | 123 Pleasant St, Marblehead | "Sinatra Sundays", jazz brunch | thebeaconmarblehead.com/entertainment | HTML | |
 | QArts Gallery Jazz Series | 1229 Hancock St, Quincy | Alternate Sundays at 4 | no site found | Via ArtsBoston/JazzBoston | |
 | Concord Conservatory of Music | 1317 Main St, Concord | Monthly jam + concerts | concordconservatory.org/news-events/calendar/ | HTML with embedded event JSON | |

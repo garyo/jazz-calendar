@@ -263,7 +263,9 @@ and in calendar descriptions ("Listing via Ticketmaster").
 ## Adding a source
 
 1. Find the venue's most structured data. In order of preference: an ICS feed, a JSON API,
-   JSON-LD in the page, then HTML. See `../research/venues.md`.
+   JSON-LD in the page, then HTML. See `../research/venues.md`. A venue or presenter that
+   sells tickets on Eventbrite is an `eventbrite` source: its organizer id ends its page's
+   address, eventbrite.com/o/<name>-<id> (an event page names its organizer).
 2. Check robots.txt. If it disallows the path, don't work around it; ask the venue instead.
 3. Add the venue to `venues.yaml` if it's new, then the source to `sources.yaml`, with a
    `credit`: a name and public page for people, plus `via: true` when it's a third party to

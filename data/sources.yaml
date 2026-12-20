@@ -3,7 +3,7 @@
 #
 # adapter:   ics | tribe | jsonld | localist | spektrix | bibliocommons | squarespace |
 #            musicidb | ploughandstars | burren | bentobox | textschedule | ticketmaster |
-#            llmtext | submissions   (see scraper/src/jazzcal/adapters/)
+#            eventbrite | llmtext | submissions   (see scraper/src/jazzcal/adapters/)
 # fallback:  llmtext, to read the page with a language model when the adapter finds nothing
 #            (see "Reading pages with a model" in scraper/README.md)
 # venue:     venue id, for single-venue sources
@@ -449,6 +449,49 @@
     "Irish Session (Noon-3 PM); Jazz Jam (4-8 PM)", with no year and the odd stale date, so a
     model reads it. robots.txt allows everything; no site terms. Jazz: the Monday big band
     series, Thursday's Dexter Handy Organ Trio and the Saturday jazz jam.
+
+# --- Eventbrite organizers ----------------------------------------------
+# Read through Eventbrite's API (adapter eventbrite, with EVENTBRITE_TOKEN): its terms forbid
+# scraping its pages. The organizer id ends its page's address, eventbrite.com/o/<name>-<id>.
+
+- id: arlington-jazz
+  adapter: eventbrite
+  url: https://www.eventbrite.com/o/arlington-jazz-33131380511
+  credit: {name: "Arlington Jazz", url: https://www.eventbrite.com/o/arlington-jazz-33131380511}
+  presents: true
+  relevance: jazz
+  options: {organizer: "33131380511"}
+  notes: >-
+    The Arlington Jazz Festival's year-round series (jams at the Morningside Annex, festival
+    concerts), sold on Eventbrite; also announced on Facebook.
+
+- id: boston-jazz-foundation
+  adapter: eventbrite
+  url: https://www.eventbrite.com/o/boston-jazz-foundation-64421726363
+  credit: {name: "Boston Jazz Foundation", url: https://www.eventbrite.com/o/boston-jazz-foundation-64421726363}
+  presents: true
+  unknown: jazz
+  options: {organizer: "64421726363"}
+  notes: Jazz Square concerts, mostly at Union Church in the South End.
+
+- id: cafe-st-petersburg
+  adapter: eventbrite
+  url: https://www.eventbrite.com/o/cafe-st-petersburg-115985507771
+  credit: {name: "Café St. Petersburg’s events", url: https://www.eventbrite.com/o/cafe-st-petersburg-115985507771}
+  venue: cafe-st-petersburg
+  include: \bjazz\b
+  options: {organizer: "115985507771"}
+  notes: >-
+    A Russian restaurant whose Sunday Jazz Night & Dinner is the jazz; most of its events are
+    galas and family shows, which classification leaves out.
+
+- id: concord-conservatory
+  adapter: eventbrite
+  url: https://www.eventbrite.com/o/concord-conservatory-of-music-35094684103
+  credit: {name: "Concord Conservatory of Music’s concerts", url: https://www.eventbrite.com/o/concord-conservatory-of-music-35094684103}
+  venue: concord-conservatory
+  options: {organizer: "35094684103"}
+  notes: Its concert series (jazz among others) and monthly jazz jam, sold on Eventbrite.
 
 # --- Submitted gigs ------------------------------------------------------
 # Below the venues' own sources, so a venue's listing of the same show wins.

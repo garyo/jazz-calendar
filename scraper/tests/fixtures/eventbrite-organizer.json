@@ -1,0 +1,245 @@
+{
+ "pagination": {
+  "object_count": 4,
+  "page_number": 1,
+  "page_size": 50,
+  "page_count": 1,
+  "has_more_items": false
+ },
+ "events": [
+  {
+   "id": "100000000001",
+   "name": {
+    "text": "The Fictional Quartet",
+    "html": "The Fictional Quartet"
+   },
+   "summary": "Four imaginary players play standards.",
+   "description": {
+    "text": "Venue copy, never read.",
+    "html": "<p>Venue copy, never read.</p>"
+   },
+   "url": "https://www.eventbrite.com/e/the-fictional-quartet-tickets-100000000001",
+   "start": {
+    "timezone": "America/New_York",
+    "utc": "2027-04-02T23:30:00Z",
+    "local": "2027-04-02T19:30:00"
+   },
+   "end": {
+    "timezone": "America/New_York",
+    "utc": "2027-04-03T01:00:00Z",
+    "local": "2027-04-02T21:00:00"
+   },
+   "organizer_id": "12345678901",
+   "status": "live",
+   "listed": true,
+   "shareable": true,
+   "online_event": false,
+   "is_free": false,
+   "category": {
+    "id": "103",
+    "name": "Music",
+    "short_name": "Music"
+   },
+   "subcategory": {
+    "id": "3027",
+    "name": "Jazz"
+   },
+   "venue": {
+    "name": "The Example Room",
+    "address": {
+     "address_1": "1 Example Street",
+     "city": "Somerville",
+     "region": "MA",
+     "postal_code": "02143",
+     "country": "US",
+     "localized_address_display": "1 Example Street, Somerville, MA 02143"
+    }
+   },
+   "ticket_availability": {
+    "has_available_tickets": true,
+    "minimum_ticket_price": {
+     "currency": "USD",
+     "value": 0,
+     "major_value": "0.00",
+     "display": "0.00 USD"
+    },
+    "maximum_ticket_price": {
+     "currency": "USD",
+     "value": 4452,
+     "major_value": "44.52",
+     "display": "44.52 USD"
+    }
+   }
+  },
+  {
+   "id": "100000000002",
+   "name": {
+    "text": "A Made-Up Family Concert",
+    "html": "A Made-Up Family Concert"
+   },
+   "summary": "Songs for small listeners.",
+   "description": {
+    "text": "Venue copy, never read.",
+    "html": "<p>Venue copy, never read.</p>"
+   },
+   "url": "https://www.eventbrite.com/e/a-made-up-family-concert-tickets-100000000002",
+   "start": {
+    "timezone": "America/New_York",
+    "utc": "2027-03-20T14:00:00Z",
+    "local": "2027-03-20T10:00:00"
+   },
+   "end": null,
+   "organizer_id": "12345678901",
+   "status": "live",
+   "listed": true,
+   "shareable": true,
+   "online_event": false,
+   "is_free": true,
+   "category": {
+    "id": "103",
+    "name": "Music",
+    "short_name": "Music"
+   },
+   "subcategory": {
+    "id": "3027",
+    "name": "Other"
+   },
+   "venue": {
+    "name": "The Example Room",
+    "address": {
+     "address_1": "1 Example Street",
+     "city": "Somerville",
+     "region": "MA",
+     "postal_code": "02143",
+     "country": "US",
+     "localized_address_display": "1 Example Street, Somerville, MA 02143"
+    }
+   },
+   "ticket_availability": {
+    "has_available_tickets": true,
+    "minimum_ticket_price": {
+     "currency": "USD",
+     "value": 0,
+     "major_value": "0.00",
+     "display": "0.00 USD"
+    },
+    "maximum_ticket_price": {
+     "currency": "USD",
+     "value": 4452,
+     "major_value": "44.52",
+     "display": "44.52 USD"
+    }
+   }
+  },
+  {
+   "id": "100000000003",
+   "name": {
+    "text": "An Unlisted Rehearsal",
+    "html": "An Unlisted Rehearsal"
+   },
+   "summary": "Private.",
+   "description": {
+    "text": "Venue copy, never read.",
+    "html": "<p>Venue copy, never read.</p>"
+   },
+   "url": "https://www.eventbrite.com/e/an-unlisted-rehearsal-tickets-100000000003",
+   "start": {
+    "timezone": "America/New_York",
+    "utc": "2027-03-21T23:00:00Z",
+    "local": "2027-03-21T19:00:00"
+   },
+   "end": null,
+   "organizer_id": "12345678901",
+   "status": "live",
+   "listed": false,
+   "shareable": true,
+   "online_event": false,
+   "is_free": false,
+   "category": {
+    "id": "103",
+    "name": "Music",
+    "short_name": "Music"
+   },
+   "subcategory": {
+    "id": "3027",
+    "name": "Jazz"
+   },
+   "venue": {
+    "name": "The Example Room",
+    "address": {
+     "address_1": "1 Example Street",
+     "city": "Somerville",
+     "region": "MA",
+     "postal_code": "02143",
+     "country": "US",
+     "localized_address_display": "1 Example Street, Somerville, MA 02143"
+    }
+   },
+   "ticket_availability": {
+    "has_available_tickets": true,
+    "minimum_ticket_price": {
+     "currency": "USD",
+     "value": 0,
+     "major_value": "0.00",
+     "display": "0.00 USD"
+    },
+    "maximum_ticket_price": {
+     "currency": "USD",
+     "value": 4452,
+     "major_value": "44.52",
+     "display": "44.52 USD"
+    }
+   }
+  },
+  {
+   "id": "100000000004",
+   "name": {
+    "text": "A Streamed Set",
+    "html": "A Streamed Set"
+   },
+   "summary": "Online only.",
+   "description": {
+    "text": "Venue copy, never read.",
+    "html": "<p>Venue copy, never read.</p>"
+   },
+   "url": "https://www.eventbrite.com/e/a-streamed-set-tickets-100000000004",
+   "start": {
+    "timezone": "America/New_York",
+    "utc": "2027-03-22T23:00:00Z",
+    "local": "2027-03-22T19:00:00"
+   },
+   "end": null,
+   "organizer_id": "12345678901",
+   "status": "live",
+   "listed": true,
+   "shareable": true,
+   "online_event": true,
+   "is_free": false,
+   "category": {
+    "id": "103",
+    "name": "Music",
+    "short_name": "Music"
+   },
+   "subcategory": {
+    "id": "3027",
+    "name": "Jazz"
+   },
+   "venue": null,
+   "ticket_availability": {
+    "has_available_tickets": true,
+    "minimum_ticket_price": {
+     "currency": "USD",
+     "value": 0,
+     "major_value": "0.00",
+     "display": "0.00 USD"
+    },
+    "maximum_ticket_price": {
+     "currency": "USD",
+     "value": 4452,
+     "major_value": "44.52",
+     "display": "44.52 USD"
+    }
+   }
+  }
+ ]
+}
