@@ -411,7 +411,7 @@ export interface Mailer {
   /** A short slug, e.g. "vivo". */
   id: string;
   name: string;
-  /** From addresses, or "@domain" for any address there; lowercase. */
+  /** From addresses, or "@domain" for any address there or at its subdomains; lowercase. */
   senders: string[];
   /** Credited on each gig, when the sender presents shows at others' venues. */
   presenter: string | null;
@@ -448,7 +448,9 @@ export function sends(
 ): boolean {
   const lower = address.toLowerCase();
   return mailer.senders.some((s) =>
-    s.startsWith("@") ? lower.endsWith(s) : lower === s,
+    s.startsWith("@")
+      ? lower.endsWith(s) || lower.endsWith(`.${s.slice(1)}`)
+      : lower === s,
   );
 }
 
@@ -478,7 +480,7 @@ export function validateMailer(
   if (senders.some((s) => !SENDER.test(s))) {
     fields.fail(
       "senders",
-      "Addresses like news@example.org, or @example.org for a whole domain.",
+      "Addresses like news@example.org, or @example.org for a whole domain and its subdomains.",
     );
   }
   const venue = fields.raw("venue");

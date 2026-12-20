@@ -145,6 +145,8 @@ def test_mailer_sends_from_its_addresses_and_domains() -> None:
     assert SERIES.sends("NEWS@example.org")
     assert not SERIES.sends("other@example.org")
     assert SECRET.sends("anyone@private.example")
+    assert SECRET.sends("orders@mail.private.example")  # a subdomain
+    assert not SECRET.sends("anyone@notprivate.example")
     assert not SECRET.sends("anyone@notprivate.example.com")
 
 

@@ -87,11 +87,13 @@ describe("validateMailer", () => {
     ]);
   });
 
-  test("sends matches addresses and domains", () => {
+  test("sends matches addresses, domains and their subdomains", () => {
     const mailer = { senders: ["news@example.org", "@lists.example.org"] };
     expect(sends(mailer, "NEWS@example.org")).toBe(true);
     expect(sends(mailer, "anyone@lists.example.org")).toBe(true);
+    expect(sends(mailer, "orders@mail.lists.example.org")).toBe(true);
     expect(sends(mailer, "other@example.org")).toBe(false);
+    expect(sends(mailer, "anyone@otherlists.example.org")).toBe(false);
   });
 });
 

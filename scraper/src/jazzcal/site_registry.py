@@ -102,8 +102,12 @@ class Mailer(BaseModel):
     notes: str | None = None
 
     def sends(self, address: str) -> bool:
+        """Whether the address is one of its senders: "@domain" covers subdomains too."""
         address = address.lower()
-        return any(address.endswith(s) if s.startswith("@") else address == s for s in self.senders)
+        return any(
+            address.endswith((s, f".{s[1:]}")) if s.startswith("@") else address == s
+            for s in self.senders
+        )
 
 
 class SiteRegistry(BaseModel):
