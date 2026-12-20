@@ -346,7 +346,7 @@ class Reader:
             resp.raise_for_status()
             waiting = TypeAdapter(list[_Waiting]).validate_python(resp.json()["mail"])
             for message in waiting:
-                report: dict[str, str] = {}
+                report: dict[str, object] = {}
                 try:
                     status, note = self._handle(message, box, site, report)
                 except Exception as e:  # one bad message mustn't hold up the rest
@@ -357,10 +357,10 @@ class Reader:
                 box.post(f"{MAIL_PATH}/{message.id}", json=report).raise_for_status()
 
     def _handle(
-        self, message: _Waiting, box: httpx.Client, site: httpx.Client, report: dict[str, str]
+        self, message: _Waiting, box: httpx.Client, site: httpx.Client, report: dict[str, object]
     ) -> tuple[Literal["done", "ignored"], str]:
-        """Queues the message's gigs; the text the model read and the log of what became of
-        it go in `report`, for the Mail tab to show."""
+        """Queues the message's gigs; how many it queued, the text the model read and the log
+        of what became of each go in `report`, for the Mail tab to show."""
         # The site keeps only a mailer's mail or the owner's.
         mailer = self.sender(message.sender)
         if mailer and mailer.private:
@@ -385,7 +385,7 @@ class Reader:
                 continue
             outcome.skipped.append(f"{label}: {why}")
             outcome.log.append(f"{label}: not queued, {why}")
-        report |= {"text": outcome.text, "log": "\n".join(outcome.log)}
+        report |= {"queued": len(queued), "text": outcome.text, "log": "\n".join(outcome.log)}
         if queued:
             note = f"queued {len(queued)}: {'; '.join(queued)}"
         else:

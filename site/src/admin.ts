@@ -5,7 +5,7 @@
  * closes; every API call sends it.
  */
 
-import { byId, h, safeUrl } from "./dom";
+import { byId, type Child, h, safeUrl } from "./dom";
 import {
   alreadyListed,
   byName,
@@ -121,6 +121,8 @@ let listings: { events: CalendarEvent[]; regulars: Regular[] } = {
 };
 const PAGES = ["acts", "venues", "hidden", "runs", "mail"] as const;
 let tab: Status | (typeof PAGES)[number] = "pending";
+/** The kind of message the Mail tab shows: a MailKind, or all. */
+let mailShown = "all";
 
 function readToken(): string {
   try {
@@ -344,22 +346,45 @@ function listedFlag(s: Submission): Node | null {
   );
 }
 
-/** A list item holding a card's form, found by searching for any of `texts`. */
-function card(
-  form: HTMLFormElement,
-  ...texts: (string | null)[]
-): HTMLLIElement {
+/** A list item holding a card, found by searching for any of `texts`. */
+function card(content: Node, ...texts: (string | null)[]): HTMLLIElement {
   const search = texts.filter(Boolean).join(" ");
-  return h("li", { class: "review-card", "data-search": search }, form);
+  return h("li", { class: "review-card", "data-search": search }, content);
 }
 
-/** Hides the cards that don't match the search, and says how many do. */
+/**
+ * A card's content folded to one line, `head`, until opened; `opened` runs
+ * the first time it opens.
+ */
+function folding(
+  head: Child[],
+  body: Node,
+  opened?: () => void,
+): HTMLDetailsElement {
+  const fold = h("details", { class: "fold" }, h("summary", {}, ...head), body);
+  if (opened) {
+    fold.addEventListener("toggle", function first() {
+      if (!fold.open) return;
+      fold.removeEventListener("toggle", first);
+      opened();
+    });
+  }
+  return fold;
+}
+
+/**
+ * Hides the cards that don't match the search, or (on the Mail tab) aren't
+ * of the kind shown, and says how many match.
+ */
 function applySearch(): void {
   const terms = searchTerms(search.value);
   const cards = list.querySelectorAll<HTMLElement>("[data-search]");
   let shown = 0;
   for (const item of cards) {
-    item.hidden = !matchesTerms([item.dataset.search ?? ""], terms);
+    const { kind } = item.dataset;
+    item.hidden =
+      !matchesTerms([item.dataset.search ?? ""], terms) ||
+      (kind !== undefined && mailShown !== "all" && kind !== mailShown);
     if (!item.hidden) shown += 1;
   }
   searchCount.textContent = terms.length
@@ -802,12 +827,6 @@ function renderMailer(m: Mailer | null): HTMLLIElement {
   const form = h(
     "form",
     { novalidate: "" },
-    h(
-      "p",
-      { class: "review-when" },
-      h("strong", {}, m ? m.name : "Add a sender"),
-      m ? ` · ${m.senders.join(", ")}` : "",
-    ),
     m
       ? null
       : h(
@@ -866,18 +885,119 @@ function renderMailer(m: Mailer | null): HTMLLIElement {
       );
     }
   });
-  return m
-    ? card(form, m.name, m.id, m.senders.join(" "), m.presenter)
-    : h("li", { class: "review-card" }, form);
+  if (!m) {
+    const fold = folding([h("strong", {}, "Add a sender")], form);
+    return h("li", { class: "review-card review-row" }, fold);
+  }
+  const venueName = m.venue ? (venues.get(m.venue)?.name ?? m.venue) : null;
+  const head = [
+    h("strong", {}, m.name),
+    m.private ? h("span", { class: "status-tag" }, "Private") : null,
+    h(
+      "span",
+      { class: "fold-meta" },
+      [m.senders.join(", "), venueName].filter(Boolean).join(" · "),
+    ),
+  ];
+  const item = card(
+    folding(head, form),
+    m.name,
+    m.id,
+    m.senders.join(" "),
+    m.presenter,
+    venueName,
+  );
+  item.classList.add("review-row");
+  return item;
 }
 
-const MAIL_STATUSES: Record<MailMessage["status"], string> = {
-  new: "Waiting for the scraper",
-  done: "Read",
-  ignored: "Not read",
-  failed: "Failed",
+/** What became of a message, as the Mail tab sorts them. */
+type MailKind =
+  | "queued"
+  | "nothing"
+  | "waiting"
+  | "passed"
+  | "failed"
+  | "unread";
+
+const MAIL_KINDS: Record<MailKind, string> = {
+  queued: "Queued shows",
+  nothing: "Nothing queued",
+  waiting: "Waiting",
   passed: "Passed on to you",
+  failed: "Failed",
+  unread: "Not read",
 };
+
+function mailKind(m: MailMessage): MailKind {
+  switch (m.status) {
+    case "done":
+      return m.queued ? "queued" : "nothing";
+    case "new":
+      return "waiting";
+    case "ignored":
+      return "unread";
+    default:
+      return m.status;
+  }
+}
+
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+const SUMMARY_DAYS = 7;
+
+/**
+ * What became of the past week's mail, and buttons that show one kind of
+ * message at a time.
+ */
+function mailSummary(mail: MailMessage[]): HTMLLIElement {
+  const since = Date.now() - SUMMARY_DAYS * 24 * 60 * 60 * 1000;
+  const recent = mail.filter((m) => Date.parse(m.received) >= since);
+  const count = (kind: MailKind) =>
+    recent.filter((m) => mailKind(m) === kind).length;
+  const read = recent.filter((m) => m.status === "done").length;
+  const shows = recent.reduce((sum, m) => sum + (m.queued ?? 0), 0);
+  const parts = [
+    plural(recent.length, "message"),
+    `${read} read`,
+    `${plural(shows, "show")} queued`,
+    `${count("passed")} passed on to you`,
+    count("failed") ? `${count("failed")} failed` : null,
+  ];
+  const kinds = (Object.keys(MAIL_KINDS) as MailKind[]).map(
+    (kind) => [kind, mail.filter((m) => mailKind(m) === kind).length] as const,
+  );
+  if (!kinds.some(([kind, n]) => kind === mailShown && n)) mailShown = "all";
+  const choice = (value: string, label: string, n: number) => {
+    const radio = h("input", { type: "radio", name: "mail-shown", value });
+    radio.checked = value === mailShown;
+    return h("label", {}, radio, h("span", {}, `${label} ${n}`));
+  };
+  const filters = h(
+    "fieldset",
+    { class: "presets mail-filters" },
+    h("legend", { class: "sr-only" }, "Show"),
+    choice("all", "All", mail.length),
+    ...kinds.filter(([, n]) => n).map(([k, n]) => choice(k, MAIL_KINDS[k], n)),
+  );
+  filters.addEventListener("change", (event) => {
+    mailShown = (event.target as HTMLInputElement).value;
+    applySearch();
+  });
+  return h(
+    "li",
+    { class: "mail-summary" },
+    h(
+      "p",
+      {},
+      h("strong", {}, `Last ${SUMMARY_DAYS} days: `),
+      `${parts.filter(Boolean).join(", ")}.`,
+    ),
+    filters,
+  );
+}
 
 /** Saves a kept message's original, as the API sends it only with the token. */
 async function saveOriginal(
@@ -899,19 +1019,12 @@ async function saveOriginal(
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-/** A card for a message to the newsletters address and what became of it. */
-function renderMail(m: MailMessage): HTMLLIElement {
-  const outcome = h("p", { class: "submit-status", role: "status" });
-  const details = h("div", { class: "mail-details", hidden: "" });
-  const again = m.status === "done" || m.status === "failed";
-  const kept = m.status !== "ignored" && m.status !== "passed";
-  const show = h("button", { type: "button", class: "button" }, "Show details");
-  show.addEventListener("click", async () => {
-    if (!details.hidden) {
-      details.hidden = true;
-      show.textContent = "Show details";
-      return;
-    }
+/** Fills `details` with a message's log and the text the model read. */
+async function showDetails(
+  m: MailMessage,
+  details: HTMLElement,
+): Promise<void> {
+  try {
     const { text, log } = (await api(`${MAIL_API}/${m.id}`)).body;
     const unread = "The scraper hasn’t read it yet.";
     details.replaceChildren(
@@ -920,9 +1033,25 @@ function renderMail(m: MailMessage): HTMLLIElement {
       h("h3", {}, "What the model read"),
       h("pre", { class: "mail-text" }, text ?? unread),
     );
-    details.hidden = false;
-    show.textContent = "Hide details";
-  });
+  } catch (error) {
+    if (error instanceof Unauthorized) return showSignin("Sign in again.");
+    details.replaceChildren(
+      h("p", { class: "form-hint" }, "Couldn’t load the details."),
+    );
+  }
+}
+
+/** A one-line card for a message to the newsletters address, opening on what became of it. */
+function renderMail(m: MailMessage): HTMLLIElement {
+  const kind = mailKind(m);
+  const outcome = h("p", { class: "submit-status", role: "status" });
+  const again = m.status === "done" || m.status === "failed";
+  const kept = m.status !== "ignored" && m.status !== "passed";
+  const details = h(
+    "div",
+    { class: "mail-details" },
+    h("p", { class: "form-hint" }, "Loading…"),
+  );
   const original = h(
     "button",
     { type: "button", class: "button" },
@@ -934,27 +1063,21 @@ function renderMail(m: MailMessage): HTMLLIElement {
     { novalidate: "" },
     h(
       "p",
-      { class: "review-when" },
-      h("strong", {}, m.subject || "(no subject)"),
-      ` · ${m.sender} · ${stamp(m.received)}`,
-    ),
-    h(
-      "p",
       { class: "form-hint" },
-      MAIL_STATUSES[m.status],
-      m.note ? `: ${m.note}` : ".",
+      m.note
+        ? `${m.note[0].toUpperCase()}${m.note.slice(1)}`.replace(/\.?$/, ".")
+        : `${MAIL_KINDS[kind]}.`,
     ),
     kept
       ? h(
           "div",
           { class: "review-actions" },
           again ? button("Read again", "again") : null,
-          show,
           original,
           outcome,
         )
       : null,
-    details,
+    kept ? details : null,
   );
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -966,7 +1089,22 @@ function renderMail(m: MailMessage): HTMLLIElement {
       () => "The scraper will read it again within a minute or two.",
     );
   });
-  return card(form, m.subject, m.sender, m.note);
+  const tag =
+    kind === "queued"
+      ? `Queued ${m.queued}`
+      : kind === "passed"
+        ? "Passed on"
+        : MAIL_KINDS[kind];
+  const head = [
+    h("span", { class: "status-tag", "data-kind": kind }, tag),
+    h("strong", {}, m.subject || "(no subject)"),
+    h("span", { class: "fold-meta" }, `${m.sender} · ${stamp(m.received)}`),
+  ];
+  const opened = kept ? () => void showDetails(m, details) : undefined;
+  const item = card(folding(head, form, opened), m.subject, m.sender, m.note);
+  item.classList.add("review-row");
+  item.dataset.kind = kind;
+  return item;
 }
 
 const VERDICTS: Record<Ruled | "unknown", string> = {
@@ -1320,10 +1458,11 @@ async function tabCards(): Promise<[HTMLLIElement[], string]> {
     const { mailers = [], mail = [] } = (await api(MAILERS_API)).body;
     return [
       [
+        mailSummary(mail),
+        ...mail.map(renderMail),
+        h("li", { class: "review-divider" }, h("h2", {}, "Senders")),
         renderMailer(null),
         ...mailers.map(renderMailer),
-        h("li", { class: "review-divider" }, h("h2", {}, "Latest mail")),
-        ...mail.map(renderMail),
       ],
       `${mailers.length} senders, ${mail.length} recent messages`,
     ];
@@ -1402,6 +1541,7 @@ byId("status-tabs").addEventListener("change", (event) => {
     PAGES.find((page) => page === value) ??
     STATUSES.find((known) => known === value) ??
     "pending";
+  mailShown = "all";
   void load();
 });
 byId("refresh").addEventListener("click", () => void load());

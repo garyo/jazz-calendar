@@ -5,16 +5,17 @@
  * (MAIL_OWNER, a secret), is kept for the scraper: the raw message in R2 and
  * a row in D1 (schema in ../migrations). The rest, a private sender's
  * included, goes on to the owner, so a list's confirmation request reaches
- * them; the Mail tab lists it too, by sender and subject. A kept message that looks like a list's request to confirm a
- * subscription goes on to the owner as well, so it isn't lost to the scraper
- * when the sender is listed before the owner subscribes. The scraper queues
- * the gigs it finds as submissions:
+ * them; the Mail tab lists it too, by sender and subject. A kept message that
+ * looks like a list's request to confirm a subscription goes on to the owner
+ * as well, so it isn't lost to the scraper when the sender is listed before
+ * the owner subscribes. The scraper queues the gigs it finds as submissions:
  *
  *   GET  /api/mail       the messages waiting, oldest first (PUBLISH_TOKEN)
  *   GET  /api/mail/:id   one raw message
- *   POST /api/mail/:id   {status: done|ignored|failed|new, note?, text?, log?}:
- *                        what became of it, the text the model read, and
- *                        the log of what became of each show in it.
+ *   POST /api/mail/:id   {status: done|ignored|failed|new, note?, queued?,
+ *                        text?, log?}: what became of it, how many shows it
+ *                        queued, the text the model read, and the log of
+ *                        what became of each show in it.
  *                        Ignored deletes the message for good; new has the
  *                        scraper read it again.
  *
@@ -179,12 +180,16 @@ async function report(
   }
   const note =
     typeof body.note === "string" ? body.note.slice(0, MAX_NOTE) : null;
+  const queued =
+    Number.isSafeInteger(body.queued) && Number(body.queued) >= 0
+      ? Number(body.queued)
+      : null;
   const handled = status === "new" ? null : new Date().toISOString();
   const row = await env.DB.prepare(
-    `UPDATE mail SET status = ?, handled = ?, note = ?
+    `UPDATE mail SET status = ?, handled = ?, note = ?, queued = ?
      WHERE id = ? AND status NOT IN ('ignored', 'passed') RETURNING *`,
   )
-    .bind(status, handled, note, id)
+    .bind(status, handled, note, queued, id)
     .first();
   if (!row) return jsonResponse(404, { error: `No message ${id} to update.` });
   if (status === "ignored") {
@@ -267,7 +272,7 @@ export async function adminMail(
     return jsonResponse(400, { error: "action must be again" });
   }
   const row = await env.DB.prepare(
-    `UPDATE mail SET status = 'new', handled = NULL, note = NULL
+    `UPDATE mail SET status = 'new', handled = NULL, note = NULL, queued = NULL
      WHERE id = ? AND status IN ('done', 'failed') RETURNING *`,
   )
     .bind(id)

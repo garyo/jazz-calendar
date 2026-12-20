@@ -159,6 +159,133 @@
   margin-bottom: 0.3rem;
 }
 
+/* One-line cards that open in place: Mail's messages and senders. */
+
+.review-row {
+  padding: 0;
+}
+
+.review-row + .review-row {
+  margin-top: -0.6rem;
+}
+
+.fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary::before {
+  color: var(--muted);
+  content: "▸";
+  transition: rotate 0.15s;
+}
+
+.fold[open] > summary::before {
+  rotate: 90deg;
+}
+
+.fold > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.fold > summary strong {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fold-meta {
+  color: var(--muted);
+  font-family: var(--font-time);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .fold-meta {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.fold[open] > summary {
+  border-bottom: 1px solid var(--rule);
+}
+
+.fold > :not(summary) {
+  padding: 0.75rem 0.9rem 0.9rem;
+}
+
+/* What became of a message, by color. */
+
+.admin {
+  --status-queued: #15803d;
+  --status-passed: #1d4ed8;
+
+  @media (prefers-color-scheme: dark) {
+    --status-queued: #4ade80;
+    --status-passed: #7aa7ff;
+  }
+}
+
+.status-tag {
+  --tag: var(--muted);
+
+  flex: none;
+  min-width: 7.5rem;
+  padding: 0 0.5em;
+  border: 1px solid var(--tag);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tag) 12%, transparent);
+  color: var(--tag);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.status-tag[data-kind="queued"] {
+  --tag: var(--status-queued);
+}
+
+.status-tag[data-kind="passed"] {
+  --tag: var(--status-passed);
+}
+
+.status-tag[data-kind="failed"] {
+  --tag: var(--cancelled);
+}
+
+.status-tag:not([data-kind]) {
+  min-width: 0;
+}
+
+.mail-summary {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.mail-summary p {
+  margin: 0;
+}
+
+.mail-filters {
+  gap: 0.4rem;
+}
+
 .mail-details h3 {
   margin: 0.75rem 0 0.3rem;
   font-size: 0.95rem;

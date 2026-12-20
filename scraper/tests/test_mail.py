@@ -2,6 +2,7 @@ import json
 from datetime import date, datetime
 from email.message import EmailMessage
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -275,7 +276,7 @@ class Site:
     def __init__(self, inbox: dict[str, tuple[str, bytes]]) -> None:
         self.inbox = inbox
         self.fetched: list[str] = []
-        self.reports: dict[str, dict[str, str]] = {}
+        self.reports: dict[str, dict[str, Any]] = {}
         self.submitted: list[dict[str, object]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -313,6 +314,7 @@ def test_process_queues_a_newsletters_gigs_once(tmp_path: Path) -> None:
         "status": "done",
         "note": "queued 1: The Fictional Quartet (2027-02-12)",
         # For the Mail tab to show: what the model read and what became of each show.
+        "queued": 1,
         "text": mail.read(message()).text,
         "log": "The model listed 2 shows.\n"
         "The Fictional Quartet (2027-02-12), jazz (a jazz quartet): to queue\n"
@@ -337,6 +339,7 @@ def test_process_says_when_the_email_has_no_shows(tmp_path: Path) -> None:
     reader(tmp_path, Model([])).process(httpx.MockTransport(site))
     assert site.reports["a"]["note"] == "queued nothing: no shows in the email"
     assert site.reports["a"]["log"] == "The model listed 0 shows."
+    assert site.reports["a"]["queued"] == 0
 
 
 def test_process_reads_a_forward_as_from_its_original_sender(tmp_path: Path) -> None:

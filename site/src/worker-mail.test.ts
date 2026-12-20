@@ -221,16 +221,21 @@ describe("the scraper's mail API", () => {
   test("records what became of a message", async () => {
     await deliver();
     const [{ id }] = await waiting();
-    const res = await report(id, { status: "done", note: "queued 1 gig" });
-    expect(res.status).toBe(200);
-    expect(await waiting()).toEqual([]);
-    expect(db.query("SELECT status, note FROM mail").get()).toEqual({
+    const res = await report(id, {
       status: "done",
       note: "queued 1 gig",
+      queued: 1,
     });
+    expect(res.status).toBe(200);
+    expect(await waiting()).toEqual([]);
+    const row = () => db.query("SELECT status, note, queued FROM mail").get();
+    expect(row()).toEqual({ status: "done", note: "queued 1 gig", queued: 1 });
     // Kept, so it can be read again.
     expect((await report(id, { status: "new" })).status).toBe(200);
     expect(await waiting()).toHaveLength(1);
+    expect(row()).toEqual({ status: "new", note: null, queued: null });
+    await report(id, { status: "done", queued: "many" });
+    expect(row()).toMatchObject({ queued: null });
   });
 
   test("keeps the text the model read and the log, for the Mail tab", async () => {

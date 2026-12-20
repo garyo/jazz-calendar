@@ -437,6 +437,8 @@ export interface MailMessage {
   handled: string | null;
   /** What the scraper made of it, or why it was passed on. */
   note: string | null;
+  /** How many shows the scraper queued from it, once read. */
+  queued: number | null;
 }
 
 const SENDER = /^(@[^\s@]+\.[^\s@]+|[^\s@]+@[^\s@]+\.[^\s@]+)$/;
