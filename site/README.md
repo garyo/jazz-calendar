@@ -409,9 +409,11 @@ scraper stays the only publisher of the feed:
    messages waiting; the scraper lists them at `GET /api/mail`, reads one at
    `GET /api/mail/:id` and reports what became of it at `POST
    /api/mail/:id` (all with the publish token), queueing any gigs it finds
-   as submissions, and sends back the text the model read. The Mail tab
-   lists the latest messages and what came of each, shows that text, saves
-   the original as .eml, and Read again has the scraper read one once more.
+   as submissions, and sends back the text the model read and a log of
+   what became of each show in it. The Mail tab lists the latest messages
+   and what came of each, the ones passed on to the owner included (by
+   sender and subject alone), shows the log and the text, saves the
+   original as .eml, and Read again has the scraper read one once more.
 
 Submitters' names, emails and notes never leave D1 except through the admin
 API. Admin and submission responses are `Cache-Control: no-store`.

@@ -165,6 +165,7 @@ interface ApiResult {
     mailers?: Mailer[];
     mail?: MailMessage[];
     text?: string | null;
+    log?: string | null;
   };
 }
 
@@ -875,6 +876,7 @@ const MAIL_STATUSES: Record<MailMessage["status"], string> = {
   done: "Read",
   ignored: "Not read",
   failed: "Failed",
+  passed: "Passed on to you",
 };
 
 /** Saves a kept message's original, as the API sends it only with the token. */
@@ -900,20 +902,26 @@ async function saveOriginal(
 /** A card for a message to the newsletters address and what became of it. */
 function renderMail(m: MailMessage): HTMLLIElement {
   const outcome = h("p", { class: "submit-status", role: "status" });
-  const text = h("pre", { class: "mail-text", hidden: "" });
+  const details = h("div", { class: "mail-details", hidden: "" });
   const again = m.status === "done" || m.status === "failed";
-  const kept = m.status !== "ignored";
-  const show = h("button", { type: "button", class: "button" }, "Show text");
+  const kept = m.status !== "ignored" && m.status !== "passed";
+  const show = h("button", { type: "button", class: "button" }, "Show details");
   show.addEventListener("click", async () => {
-    if (!text.hidden) {
-      text.hidden = true;
-      show.textContent = "Show text";
+    if (!details.hidden) {
+      details.hidden = true;
+      show.textContent = "Show details";
       return;
     }
-    const shown = (await api(`${MAIL_API}/${m.id}`)).body.text;
-    text.textContent = shown ?? "The scraper hasn’t read it yet.";
-    text.hidden = false;
-    show.textContent = "Hide text";
+    const { text, log } = (await api(`${MAIL_API}/${m.id}`)).body;
+    const unread = "The scraper hasn’t read it yet.";
+    details.replaceChildren(
+      h("h3", {}, "What became of each show"),
+      h("pre", { class: "mail-text" }, log ?? (text ? "No log kept." : unread)),
+      h("h3", {}, "What the model read"),
+      h("pre", { class: "mail-text" }, text ?? unread),
+    );
+    details.hidden = false;
+    show.textContent = "Hide details";
   });
   const original = h(
     "button",
@@ -946,7 +954,7 @@ function renderMail(m: MailMessage): HTMLLIElement {
           outcome,
         )
       : null,
-    text,
+    details,
   );
   form.addEventListener("submit", (event) => {
     event.preventDefault();

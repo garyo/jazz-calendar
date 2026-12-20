@@ -177,7 +177,17 @@ title, as a musician's note often doesn't, the title need only be made of the em
 A date it gives as "this Sunday", "Friday" or "tomorrow" counts from when the email was
 written, the earliest of its Date lines (in a forward, the original's), and the gig's notes
 say so; "next Sunday", which people read differently, isn't taken.
-The Mail tab shows what came of each message and the text the model read.
+The Mail tab shows what came of each message, a log of what became of each show the model
+listed (queued, or left out and why), and the text the model read. It lists mail passed on to
+the owner too, by sender and subject, so a new sender (such as Eventbrite) is easy to spot
+and add.
+
+Mail may give no more than a link to an Eventbrite event, as when a Facebook event's ticket
+link is all there is to copy. With `EVENTBRITE_TOKEN` (a free personal token: Eventbrite's
+Account Settings, Developer Links, API Keys), the title, time, venue and price Eventbrite's API
+gives for each event a message links to join the text the model reads (`eventbrite.py`), and
+the event's page becomes the gig's link. Eventbrite's terms forbid scraping its pages, so
+nothing reads them. Without the token, the Mail tab's note says the links were left.
 
 To teach it a new newsletter, add the sender on the Mail tab with hints on how its mail is laid
 out and subscribe the address; a request to confirm the subscription still comes to the owner.

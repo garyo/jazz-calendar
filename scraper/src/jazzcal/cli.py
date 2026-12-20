@@ -133,10 +133,11 @@ def main() -> None:
             if not submit.submit(args.batch):
                 raise SystemExit(1)
         case "mail" if args.file:
-            _try_mail(args.file)
+            with _http(offline=False, max_age_hours=MAX_AGE_HOURS) as http:
+                _try_mail(args.file, http)
         case "mail":
-            with runlock.held(LOCK):
-                _mail_reader().process()
+            with runlock.held(LOCK), _http(offline=False, max_age_hours=MAX_AGE_HOURS) as http:
+                _mail_reader(http).process()
         case "schema":
             schema = json.dumps(feed_schema(), indent=2)
             (ROOT / "schema" / "events.schema.json").write_text(schema + "\n")
@@ -180,7 +181,7 @@ def refresh(http: Http, classifier: Classifier | None, lookup: Classifier | None
     if added is None or added.revision is None:
         return False
     if added.mail:
-        _mail_reader().process()
+        _mail_reader(http).process()
     if added.run:
         logging.info("the site asked for a run: %s", added.run.kind)
         return True
@@ -258,23 +259,22 @@ def _last_generated() -> datetime | None:
         return None
 
 
-def _mail_reader() -> mail.Reader:
+def _mail_reader(http: Http) -> mail.Reader:
     mailers = site_registry.load(SITE_REGISTRY).mailers
-    return mail.Reader(_registry(), mailers, Store(DB), _listed())
+    return mail.Reader(_registry(), mailers, Store(DB), _listed(), http=http)
 
 
-def _try_mail(path: Path) -> None:
-    """Print the gigs a saved message would queue and the shows left out of them."""
+def _try_mail(path: Path, http: Http) -> None:
+    """Print the gigs a saved message would queue and the log of what became of each show."""
     message = mail.read(path.read_bytes())
-    outcome, mailer = _mail_reader().examine(message, message.sender)
+    outcome, mailer = _mail_reader(http).examine(message, message.sender)
     print(f"from {message.sender}, read as {mailer.id if mailer else 'an unlisted sender'}")
     if outcome is None:
         print("private: deleted unread")
         return
     for gig in outcome.gigs:
         print(json.dumps(gig, ensure_ascii=False))
-    for why in outcome.skipped:
-        print(f"left out {why}")
+    print("\n".join(outcome.log))
 
 
 def _listed() -> list[Event]:

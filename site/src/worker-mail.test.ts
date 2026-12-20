@@ -157,6 +157,23 @@ describe("receiving mail", () => {
     expect(forwarded).toEqual([OWNER, OWNER]);
     expect(await waiting()).toEqual([]);
     expect(objects.size).toBe(0);
+    // Listed on the Mail tab by sender and subject, never read.
+    expect(
+      db.query("SELECT sender, status, note FROM mail ORDER BY sender").all(),
+    ).toEqual([
+      {
+        sender: "info@private.example",
+        status: "passed",
+        note: "A Private Room is private",
+      },
+      {
+        sender: "stranger@example.com",
+        status: "passed",
+        note: "not from a sender on the Mail tab",
+      },
+    ]);
+    const [{ id }] = db.query("SELECT id FROM mail").all() as { id: string }[];
+    expect((await report(id, { status: "done" })).status).toBe(404);
   });
 
   test("keeps a listed sender's confirmation request and passes it on too", async () => {
@@ -172,6 +189,7 @@ describe("receiving mail", () => {
     expect(await deliver(rawFrom("stranger@example.com"))).toBeNull();
     expect(forwarded).toEqual([]);
     expect(await waiting()).toEqual([]);
+    expect(db.query("SELECT COUNT(*) AS n FROM mail").get()).toEqual({ n: 0 });
   });
 
   test("turns away a message that's too big", async () => {
@@ -215,14 +233,22 @@ describe("the scraper's mail API", () => {
     expect(await waiting()).toHaveLength(1);
   });
 
-  test("keeps the text the model read, for the Mail tab", async () => {
+  test("keeps the text the model read and the log, for the Mail tab", async () => {
     await deliver();
     const [{ id }] = await waiting();
     const shown = () =>
       call(`/api/admin/mail/${id}`, { headers: ADMIN }).then((r) => r.json());
-    expect(await shown()).toEqual({ text: null });
-    await report(id, { status: "done", note: "queued nothing", text: "Hi!" });
-    expect(await shown()).toEqual({ text: "Hi!" });
+    expect(await shown()).toEqual({ text: null, log: null });
+    await report(id, {
+      status: "done",
+      note: "queued nothing",
+      text: "Hi!",
+      log: "The model listed 0 shows.",
+    });
+    expect(await shown()).toEqual({
+      text: "Hi!",
+      log: "The model listed 0 shows.",
+    });
     const original = await call(`/api/admin/mail/${id}/original`, {
       headers: ADMIN,
     });

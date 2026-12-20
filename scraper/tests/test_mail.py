@@ -310,7 +310,13 @@ def test_process_queues_a_newsletters_gigs_once(tmp_path: Path) -> None:
     assert site.reports["a"] == {
         "status": "done",
         "note": "queued 1: The Fictional Quartet (2027-02-12)",
-        "text": mail.read(message()).text,  # for the Mail tab to show
+        # For the Mail tab to show: what the model read and what became of each show.
+        "text": mail.read(message()).text,
+        "log": "The model listed 2 shows.\n"
+        "The Fictional Quartet (2027-02-12), jazz (a jazz quartet): to queue\n"
+        "An Invented Pianist (2027-02-14), other (a jazz quartet): left out: "
+        "not jazz or adjacent\n"
+        "The Fictional Quartet (2027-02-12): queued",
     }
     [(_, hints)] = model.asked
     assert hints == "One show per block."
@@ -322,6 +328,13 @@ def test_process_queues_a_newsletters_gigs_once(tmp_path: Path) -> None:
     assert site.reports["b"]["note"] == (
         "queued nothing. Left out The Fictional Quartet (2027-02-12): queued before"
     )
+
+
+def test_process_says_when_the_email_has_no_shows(tmp_path: Path) -> None:
+    site = Site({"a": (OWNER, message("https://www.facebook.com/share/p/x/", sender=OWNER))})
+    reader(tmp_path, Model([])).process(httpx.MockTransport(site))
+    assert site.reports["a"]["note"] == "queued nothing: no shows in the email"
+    assert site.reports["a"]["log"] == "The model listed 0 shows."
 
 
 def test_process_reads_a_forward_as_from_its_original_sender(tmp_path: Path) -> None:

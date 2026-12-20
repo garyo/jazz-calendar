@@ -432,9 +432,10 @@ export interface MailMessage {
   received: string;
   sender: string;
   subject: string;
-  status: "new" | "done" | "ignored" | "failed";
+  /** passed: not kept, but passed on to the owner. */
+  status: "new" | "done" | "ignored" | "failed" | "passed";
   handled: string | null;
-  /** What the scraper made of it. */
+  /** What the scraper made of it, or why it was passed on. */
   note: string | null;
 }
 

@@ -5,21 +5,23 @@
  * (MAIL_OWNER, a secret), is kept for the scraper: the raw message in R2 and
  * a row in D1 (schema in ../migrations). The rest, a private sender's
  * included, goes on to the owner, so a list's confirmation request reaches
- * them. A kept message that looks like a list's request to confirm a
+ * them; the Mail tab lists it too, by sender and subject. A kept message that looks like a list's request to confirm a
  * subscription goes on to the owner as well, so it isn't lost to the scraper
  * when the sender is listed before the owner subscribes. The scraper queues
  * the gigs it finds as submissions:
  *
  *   GET  /api/mail       the messages waiting, oldest first (PUBLISH_TOKEN)
  *   GET  /api/mail/:id   one raw message
- *   POST /api/mail/:id   {status: done|ignored|failed|new, note?, text?}:
- *                        what became of it, and the text the model read.
+ *   POST /api/mail/:id   {status: done|ignored|failed|new, note?, text?, log?}:
+ *                        what became of it, the text the model read, and
+ *                        the log of what became of each show in it.
  *                        Ignored deletes the message for good; new has the
  *                        scraper read it again.
  *
  * The Mail tab reads a message too (ADMIN_TOKEN):
  *
- *   GET  /api/admin/mail/:id           {text}: what the model read, or null
+ *   GET  /api/admin/mail/:id           {text, log}: what the model read and
+ *                                      what came of it, or nulls
  *   GET  /api/admin/mail/:id/original  the raw message, to save as .eml
  *   POST /api/admin/mail/:id           {action: again}: have the scraper read
  *                                      it again, after its sender's hints
@@ -75,6 +77,10 @@ function textKey(id: string): string {
   return `mail/${id}.txt`;
 }
 
+function logKey(id: string): string {
+  return `mail/${id}.log`;
+}
+
 /** The address in a From header: the one in angle brackets, or the whole. */
 export function senderOf(from: string | null): string | null {
   const address = (from?.match(/<([^>]+)>/)?.[1] ?? from ?? "")
@@ -95,10 +101,17 @@ export async function receiveMail(
   const sender =
     senderOf(message.headers.get("from")) ?? message.from.toLowerCase();
   const owner = env.MAIL_OWNER?.toLowerCase();
+  const subject = (message.headers.get("subject") ?? "").slice(0, MAX_SUBJECT);
   if (sender !== owner) {
     const mailer = (await storedMailers(env.DB)).find((m) => sends(m, sender));
     if (!mailer || mailer.private) {
-      if (owner) await message.forward(owner);
+      if (owner) {
+        await message.forward(owner);
+        const why = mailer
+          ? `${mailer.name} is private`
+          : "not from a sender on the Mail tab";
+        await listPassed(env.DB, sender, subject, why);
+      }
       return;
     }
   }
@@ -116,7 +129,6 @@ export async function receiveMail(
   await env.DATA.put(rawKey(id), raw, {
     httpMetadata: { contentType: "message/rfc822" },
   });
-  const subject = (message.headers.get("subject") ?? "").slice(0, MAX_SUBJECT);
   await env.DB.prepare(
     "INSERT INTO mail (id, received, sender, subject) VALUES (?, ?, ?, ?)",
   )
@@ -128,6 +140,27 @@ export async function receiveMail(
     } catch (error) {
       console.error("couldn't pass a confirmation on to the owner", error);
     }
+  }
+}
+
+/** Lists a message passed on to the owner: its sender and subject, never its text. */
+async function listPassed(
+  db: D1Database,
+  sender: string,
+  subject: string,
+  why: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO mail (id, received, sender, subject, status, handled, note)
+         VALUES (?, ?, ?, ?, 'passed', ?, ?)`,
+      )
+      .bind(crypto.randomUUID(), now, sender, subject, now, why)
+      .run();
+  } catch (error) {
+    console.error("couldn't list mail passed on to the owner", error);
   }
 }
 
@@ -149,17 +182,23 @@ async function report(
   const handled = status === "new" ? null : new Date().toISOString();
   const row = await env.DB.prepare(
     `UPDATE mail SET status = ?, handled = ?, note = ?
-     WHERE id = ? AND status != 'ignored' RETURNING *`,
+     WHERE id = ? AND status NOT IN ('ignored', 'passed') RETURNING *`,
   )
     .bind(status, handled, note, id)
     .first();
   if (!row) return jsonResponse(404, { error: `No message ${id} to update.` });
   if (status === "ignored") {
-    await env.DATA.delete([rawKey(id), textKey(id)]);
-  } else if (typeof body.text === "string") {
-    await env.DATA.put(textKey(id), body.text.slice(0, MAX_TEXT), {
-      httpMetadata: { contentType: "text/plain; charset=utf-8" },
-    });
+    await env.DATA.delete([rawKey(id), textKey(id), logKey(id)]);
+  } else {
+    for (const [key, value] of [
+      [textKey(id), body.text],
+      [logKey(id), body.log],
+    ] as const) {
+      if (typeof value !== "string") continue;
+      await env.DATA.put(key, value.slice(0, MAX_TEXT), {
+        httpMetadata: { contentType: "text/plain; charset=utf-8" },
+      });
+    }
   }
   return jsonResponse(200, { mail: row });
 }
@@ -213,8 +252,13 @@ export async function adminMail(
         },
       });
     }
-    const text = await env.DATA.get(textKey(id));
-    return jsonResponse(200, { text: text ? await text.text() : null });
+    const [text, log] = await Promise.all(
+      [textKey(id), logKey(id)].map(async (key) => {
+        const object = await env.DATA.get(key);
+        return object ? object.text() : null;
+      }),
+    );
+    return jsonResponse(200, { text, log });
   }
   if (request.method !== "POST" || part) return methodNotAllowed("GET, POST");
   const body = await readBody(request);

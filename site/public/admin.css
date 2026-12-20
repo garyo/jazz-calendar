@@ -159,6 +159,11 @@
   margin-bottom: 0.3rem;
 }
 
+.mail-details h3 {
+  margin: 0.75rem 0 0.3rem;
+  font-size: 0.95rem;
+}
+
 .mail-text {
   max-height: 24rem;
   overflow: auto;
