@@ -354,7 +354,13 @@ class Reader:
                     status, note = "failed", f"{type(e).__name__}: {e}"
                 log.info("mail %r from %s: %s, %s", message.subject, message.sender, status, note)
                 report |= {"status": status, "note": note}
-                box.post(f"{MAIL_PATH}/{message.id}", json=report).raise_for_status()
+                resp = box.post(f"{MAIL_PATH}/{message.id}", json=report)
+                if resp.status_code == httpx.codes.REQUEST_ENTITY_TOO_LARGE:
+                    # Still too big: what became of it matters more than the text.
+                    log.warning("mail %s: report too large; sending its outcome alone", message.id)
+                    outcome = {k: v for k, v in report.items() if k not in ("text", "log")}
+                    resp = box.post(f"{MAIL_PATH}/{message.id}", json=outcome)
+                resp.raise_for_status()
 
     def _handle(
         self, message: _Waiting, box: httpx.Client, site: httpx.Client, report: dict[str, object]

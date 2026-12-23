@@ -52,6 +52,8 @@ const SHOWN = 20;
 const MAX_SUBJECT = 300;
 const MAX_NOTE = 500;
 const MAX_TEXT = 200_000;
+/** A report's size: its text and log, at up to 4 bytes a character. */
+const MAX_REPORT = 2 * 1024 * 1024;
 /** Subjects of lists' requests to confirm a subscription, and their welcomes. */
 const CONFIRMATION = /confirm|verif|activat|opt[- ]?in|subscription|welcome/i;
 const ID = /^[0-9a-f-]{36}$/;
@@ -170,7 +172,7 @@ async function report(
   env: MailEnv,
   id: string,
 ): Promise<Response> {
-  const body = await readBody(request);
+  const body = await readBody(request, MAX_REPORT);
   if (body instanceof Response) return body;
   const status = STATUSES.find((s) => s === body.status);
   if (!status) {

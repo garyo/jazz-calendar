@@ -93,18 +93,20 @@ export function unauthorized(realm: string): Response {
 const MAX_BODY = 16 * 1024;
 
 function badBody(): Response {
-  return jsonResponse(400, { error: "Expected a JSON object under 16 KB." });
+  return jsonResponse(400, { error: "Expected a JSON object." });
 }
 
-/** A JSON object body of at most 16 KB, or the error response. */
+/** A JSON object body of at most `max` bytes (16 KB), or the error response. */
 export async function readBody(
   request: Request,
+  max = MAX_BODY,
 ): Promise<Record<string, unknown> | Response> {
   const type = request.headers.get("content-type") ?? "";
   if (!type.startsWith("application/json")) return badBody();
-  const text = await readCapped(request, MAX_BODY);
+  const text = await readCapped(request, max);
   if (text === null) {
-    return jsonResponse(413, { error: "Keep the request under 16 KB." });
+    const size = `${Math.round(max / 1024)} KB`;
+    return jsonResponse(413, { error: `Keep the request under ${size}.` });
   }
   try {
     const body: unknown = JSON.parse(text);

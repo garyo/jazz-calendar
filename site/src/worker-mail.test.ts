@@ -264,6 +264,15 @@ describe("the scraper's mail API", () => {
     ).toBe(401);
   });
 
+  test("takes a report with a long newsletter's text", async () => {
+    await deliver();
+    const [{ id }] = await waiting();
+    const text = "A long newsletter. ".repeat(6000);
+    const res = await report(id, { status: "done", queued: 0, text });
+    expect(res.status).toBe(200);
+    expect(await waiting()).toEqual([]);
+  });
+
   test("deletes an ignored message for good", async () => {
     await deliver();
     const [{ id }] = await waiting();

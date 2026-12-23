@@ -278,6 +278,7 @@ class Site:
         self.fetched: list[str] = []
         self.reports: dict[str, dict[str, Any]] = {}
         self.submitted: list[dict[str, object]] = []
+        self.max_report = 1_000_000
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -293,6 +294,8 @@ class Site:
         if request.method == "GET":
             self.fetched.append(id)
             return httpx.Response(200, content=self.inbox[id][1])
+        if len(request.content) > self.max_report:
+            return httpx.Response(413, json={"error": "Too large."})
         self.reports[id] = json.loads(request.content)
         return httpx.Response(200, json={})
 
@@ -332,6 +335,19 @@ def test_process_queues_a_newsletters_gigs_once(tmp_path: Path) -> None:
     assert site.reports["b"]["note"] == (
         "queued nothing. Left out The Fictional Quartet (2027-02-12): queued before"
     )
+
+
+def test_process_records_the_outcome_alone_when_the_report_is_too_large(
+    tmp_path: Path,
+) -> None:
+    site = Site({"a": (OWNER, message("x" * 50_000, sender=OWNER))})
+    site.max_report = 16_000
+    reader(tmp_path, Model([])).process(httpx.MockTransport(site))
+    assert site.reports["a"] == {
+        "status": "done",
+        "note": "queued nothing: no shows in the email",
+        "queued": 0,
+    }
 
 
 def test_process_says_when_the_email_has_no_shows(tmp_path: Path) -> None:
