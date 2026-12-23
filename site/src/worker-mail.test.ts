@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
 import worker, { type Env } from "./worker";
-import { senderOf } from "./worker-mail";
+import { decodeHeader, senderOf } from "./worker-mail";
 import { fakeD1, freshDatabase } from "./worker-testing";
 
 const PUBLISH = "publish-token";
@@ -132,7 +132,37 @@ describe("senderOf", () => {
   });
 });
 
+describe("decodeHeader", () => {
+  test("decodes encoded words, joining those split mid-character", () => {
+    expect(
+      decodeHeader(
+        "=?utf-8?q?Just_added!_The_Fictional_Lou?= =?utf-8?q?nge_=F0=9F=93=85?=",
+      ),
+    ).toBe("Just added! The Fictional Lounge 📅");
+    // 📅 split between two base64 words.
+    expect(decodeHeader("Jam =?UTF-8?B?8J8=?= =?UTF-8?B?k4U=?= tonight")).toBe(
+      "Jam 📅 tonight",
+    );
+    expect(decodeHeader("=?iso-8859-1?q?Caf=E9?= Example")).toBe(
+      "Café Example",
+    );
+  });
+
+  test("leaves plain text and malformed words alone", () => {
+    expect(decodeHeader("Coming up in March")).toBe("Coming up in March");
+    expect(decodeHeader("Odd =?utf-8?x?abc?=")).toBe("Odd =?utf-8?x?abc?=");
+    expect(decodeHeader("=?no-such-charset?q?Hi?=")).toBe("Hi");
+  });
+});
+
 describe("receiving mail", () => {
+  test("lists a message under its decoded subject", async () => {
+    await deliver(rawFrom("news@example.org", "=?utf-8?q?Caf=C3=A9_jazz?="));
+    expect(db.query("SELECT subject FROM mail").get()).toEqual({
+      subject: "Café jazz",
+    });
+  });
+
   test("keeps the message and lists it under its From address", async () => {
     expect(await deliver()).toBeNull();
     const [message] = await waiting();

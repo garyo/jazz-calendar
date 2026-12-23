@@ -92,6 +92,70 @@ export function senderOf(from: string | null): string | null {
   return address.includes("@") ? address : null;
 }
 
+const ENCODED_WORD = /=\?([^?\s]+)\?([bq])\?([^?\s]*)\?=/gi;
+
+/**
+ * A header with its encoded words (RFC 2047) decoded, as mail sends text
+ * that isn't ASCII: "=?utf-8?q?caf=C3=A9?=" is "café". Adjacent words are
+ * decoded together, as one character may be split between two.
+ */
+export function decodeHeader(value: string): string {
+  const words = new RegExp(`(?:${ENCODED_WORD.source}\\s*)+`, "gi");
+  return value.replace(words, (run) => {
+    let text = "";
+    let charset = "";
+    let bytes: number[] = [];
+    const flush = () => {
+      text += decodeBytes(bytes, charset);
+      bytes = [];
+    };
+    for (const [, name, encoding, data] of run.matchAll(ENCODED_WORD)) {
+      // Drop a language tag (RFC 2231): utf-8*en.
+      const next = name.toLowerCase().split("*")[0];
+      if (next !== charset) flush();
+      charset = next;
+      bytes.push(
+        ...(encoding.toLowerCase() === "b" ? base64Bytes(data) : qBytes(data)),
+      );
+    }
+    flush();
+    // Whitespace after the last word belongs to the text that follows.
+    return text + (run.match(/\s+$/)?.[0] ?? "");
+  });
+}
+
+function qBytes(data: string): number[] {
+  const bytes: number[] = [];
+  for (let i = 0; i < data.length; i++) {
+    const hex = data.slice(i + 1, i + 3);
+    if (data[i] === "=" && /^[0-9a-f]{2}$/i.test(hex)) {
+      bytes.push(Number.parseInt(hex, 16));
+      i += 2;
+    } else {
+      bytes.push(data[i] === "_" ? 0x20 : data.charCodeAt(i));
+    }
+  }
+  return bytes;
+}
+
+function base64Bytes(data: string): number[] {
+  try {
+    return [...atob(data)].map((c) => c.charCodeAt(0));
+  } catch {
+    return [];
+  }
+}
+
+function decodeBytes(bytes: number[], charset: string): string {
+  if (!bytes.length) return "";
+  const array = new Uint8Array(bytes);
+  try {
+    return new TextDecoder(charset).decode(array);
+  } catch {
+    return new TextDecoder().decode(array);
+  }
+}
+
 /**
  * Keeps a message for the scraper, unless it's too big or too many wait;
  * passes on to the owner what isn't for the scraper.
@@ -104,7 +168,10 @@ export async function receiveMail(
   const sender =
     senderOf(message.headers.get("from")) ?? message.from.toLowerCase();
   const owner = env.MAIL_OWNER?.toLowerCase();
-  const subject = (message.headers.get("subject") ?? "").slice(0, MAX_SUBJECT);
+  const subject = decodeHeader(message.headers.get("subject") ?? "").slice(
+    0,
+    MAX_SUBJECT,
+  );
   if (sender !== owner) {
     const mailer = (await storedMailers(env.DB)).find((m) => sends(m, sender));
     if (!mailer || mailer.private) {
